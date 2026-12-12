@@ -14,13 +14,16 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Back / Share      switch between field-relative and robot-relative drive
  *   Start / Options   reset heading (point the robot away from you first)
  *
- * Mechanisms (gamepad 1 OR gamepad 2, so one or two drivers both work)
- *   Y                 flywheel on
- *   B                 flywheel off
+ * Flywheel
+ *   Gamepad 2 L2      spin the flywheel up
+ *   Gamepad 2 L1      stop the flywheel
+ *   Gamepad 1 Y / B   flywheel on / off (backup for a one-driver practice)
+ *
+ * Other mechanisms (gamepad 1 OR gamepad 2 unless noted)
  *   A (hold)          feed into the flywheel (only once the flywheel is up to speed)
  *   X (hold, gamepad 2 only) back the feeder out
  *   Right bumper      intake in (hold)
- *   Left bumper       intake out (hold)
+ *   Left bumper       intake out (hold, gamepad 1 only; L1 on gamepad 2 stops the flywheel)
  *   Dpad up / down    intake servo up / down
  */
 @TeleOp(name = "BioBuzz TeleOp", group = "BioBuzz")
@@ -83,9 +86,9 @@ public class BioBuzzTeleOp extends OpMode {
         }
 
         // ---------------- Flywheel ----------------
-        if (gamepad1.y || gamepad2.y) {
+        if (gamepad2.left_trigger > 0.5 || gamepad1.y) {
             flywheelOn = true;
-        } else if (gamepad1.b || gamepad2.b) {
+        } else if (gamepad2.left_bumper || gamepad1.b) {
             flywheelOn = false;
         }
 
@@ -108,7 +111,7 @@ public class BioBuzzTeleOp extends OpMode {
         // ---------------- Intake ----------------
         if (gamepad1.right_bumper || gamepad2.right_bumper) {
             robot.setIntake(1);
-        } else if (gamepad1.left_bumper || gamepad2.left_bumper) {
+        } else if (gamepad1.left_bumper) {
             robot.setIntake(-1);
         } else {
             robot.setIntake(0);
@@ -136,7 +139,7 @@ public class BioBuzzTeleOp extends OpMode {
                 flywheelOn ? (robot.isFlywheelReady() ? "READY" : "spinning up") : "off",
                 robot.getFlywheelVelocity(), BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY);
         if (feedRequested && !(flywheelOn && robot.isFlywheelReady())) {
-            telemetry.addLine("Feeder waiting: turn on the flywheel (Y) and let it reach speed");
+            telemetry.addLine("Feeder waiting: turn on the flywheel (L2 on gamepad 2) and let it reach speed");
         }
         telemetry.addData("Launch distance (in)", "%.1f", robot.getLaunchDistanceInches());
         telemetry.update();
