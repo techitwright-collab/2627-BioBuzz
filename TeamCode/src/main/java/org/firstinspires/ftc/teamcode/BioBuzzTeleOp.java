@@ -19,6 +19,10 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Gamepad 2 L1      stop the flywheel
  *   Gamepad 1 Y / B   flywheel on / off (backup for a one-driver practice)
  *
+ * Intake and feeder (gamepad 2)
+ *   R1 (hold)         spin the intake motor
+ *   R2 (hold)         spin the intake motor AND the crServo feeder together
+ *
  * Other mechanisms (gamepad 1 OR gamepad 2 unless noted)
  *   A (hold)          feed into the flywheel (only once the flywheel is up to speed)
  *   X (hold, gamepad 2 only) back the feeder out
@@ -99,8 +103,11 @@ public class BioBuzzTeleOp extends OpMode {
         }
 
         // ---------------- Feeder ----------------
+        boolean intakeAndFeed = gamepad2.right_trigger > 0.5;
         boolean feedRequested = gamepad1.a || gamepad2.a;
-        if (feedRequested && flywheelOn && robot.isFlywheelReady()) {
+        if (intakeAndFeed) {
+            robot.setFeeder(1);
+        } else if (feedRequested && flywheelOn && robot.isFlywheelReady()) {
             robot.setFeeder(1);
         } else if (gamepad2.x) {
             robot.setFeeder(-1);
@@ -109,7 +116,7 @@ public class BioBuzzTeleOp extends OpMode {
         }
 
         // ---------------- Intake ----------------
-        if (gamepad1.right_bumper || gamepad2.right_bumper) {
+        if (intakeAndFeed || gamepad1.right_bumper || gamepad2.right_bumper) {
             robot.setIntake(1);
         } else if (gamepad1.left_bumper) {
             robot.setIntake(-1);
