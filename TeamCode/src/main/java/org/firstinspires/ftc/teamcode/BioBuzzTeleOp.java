@@ -10,7 +10,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Left stick        up = forward, down = backward, left/right = strafe
  *   Right stick X     rotate left/right
  *   R2 (hold)         precision mode: smaller, slower movements for lining up
- *   X (hold)          auto-aim: face the HIVE CELL opening and drive to shooting distance
+ *   Cross/A (hold)    auto-aim: face the HIVE CELL opening and drive to shooting distance
  *                     using the webcam and the cell's AprilTag cluster
  *
  * Before Start (during Init)
@@ -32,7 +32,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Cross/A (hold)    reverse just the intake motor
  *
  * Other mechanisms (gamepad 1 OR gamepad 2 unless noted)
- *   A (hold, gamepad 1 only) feed into the flywheel (only once the flywheel is up to speed)
+ *   Square/X (hold, gamepad 1 only) feed into the flywheel (only once the flywheel is up to speed)
  *   X (hold, gamepad 2 only) back the feeder out
  *   Right bumper      intake in (hold)
  *   Left bumper       intake out (hold, gamepad 1 only; L1 on gamepad 2 stops the flywheel)
@@ -96,7 +96,7 @@ public class BioBuzzTeleOp extends OpMode {
         }
 
         boolean tagVisible = vision.update();
-        boolean autoAim = gamepad1.x;
+        boolean autoAim = gamepad1.a;   // cross on a PlayStation controller
 
         if (autoAim) {
             // Lets go of the sticks: the camera drives. Stops if no tag is visible.
@@ -126,7 +126,7 @@ public class BioBuzzTeleOp extends OpMode {
         boolean intakeAndFeed = shootRequested && flywheelReady;
         boolean reverseAll = gamepad2.y;
         boolean reverseIntake = gamepad2.a;
-        boolean feedRequested = gamepad1.a;
+        boolean feedRequested = gamepad1.x;   // square on a PlayStation controller
         if (reverseAll) {
             robot.setFeeder(-1);
         } else if (intakeAndFeed) {
