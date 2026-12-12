@@ -39,6 +39,13 @@ public class BioBuzzVision {
      */
     public static double SHOOTING_DISTANCE = 40.0;
 
+    /**
+     * True when launchCam (and the shooter) face out the BACK of the robot, so
+     * moving toward the tags means driving backward. Tested on the robot: with
+     * this false, auto-aim drove away from the tags.
+     */
+    public static boolean CAMERA_FACES_BACKWARD = true;
+
     /** How hard the robot corrects each error. Raise to react faster, lower if it wobbles. */
     public static double SPEED_GAIN = 0.02;   // per inch of distance error
     public static double TURN_GAIN = 0.01;    // per degree of bearing to the opening
@@ -184,9 +191,12 @@ public class BioBuzzVision {
             // Robot-relative: forward +, turn clockwise +.
             // A positive bearing means the opening is to the left, so turn counter-clockwise.
             wantForward = Range.clip(distanceError() * SPEED_GAIN, -MAX_AUTO_SPEED, MAX_AUTO_SPEED);
+            if (CAMERA_FACES_BACKWARD) {
+                wantForward = -wantForward;
+            }
             wantTurn = Range.clip(-target.ftcPose.bearing * TURN_GAIN, -MAX_AUTO_TURN, MAX_AUTO_TURN);
             aimStatus = String.format("%s %s%s",
-                    wantForward > 0 ? "forward" : "backward",
+                    distanceError() > 0 ? "closing in" : "backing off",
                     wantTurn > 0 ? "turning right" : "turning left",
                     usingLastView ? " (tags flickered, using last view)" : "");
         }
