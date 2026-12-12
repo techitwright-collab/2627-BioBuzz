@@ -29,11 +29,13 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
  * Standard start spots: against your alliance wall (the wall the drive team stands
  * behind), shooter facing the HIVE, right NEXT TO the LOADING ZONE but not in it.
  * Spot L = loading zone on the drive team's LEFT, Spot R = on their RIGHT.
- * Spot C = the team's competition start: Red on tile C1 (audience wall), Blue on
- * tile D6 (back wall), shooter facing the hive cell that starts UP. PARK then goes
- * out one tile, slides over to the alliance wall, and drives along it until the
- * distance sensor says it's in the LOADING ZONE (Red A5 / Blue F2).
- * Pick the spot during Init with gamepad 1 dpad: up = C (default), left = L, right = R.
+ * Pick the spot during Init with dpad left / dpad right on gamepad 1.
+ *
+ * "Auto PLUS PARK" OpModes (plusPark() = true) use Spot C instead: Red on tile C1
+ * (audience wall), Blue on tile D6 (back wall), shooter facing the hive cell that
+ * starts UP. PARK then goes out one tile, slides over to the alliance wall, and
+ * drives along it until the distance sensor says it's in the LOADING ZONE
+ * (Red A5 / Blue F2).
  *
  * How to set up: start the robot against the wall with the camera/shooter side
  * facing toward the HIVE in the middle of the field. Before Start, the Driver Hub
@@ -118,11 +120,16 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
     /** Which side of the robot the LOADING ZONE is on, chosen during Init. */
     private enum ParkSide { NONE, LEFT, RIGHT, CENTER }
-    private ParkSide parkSide = ParkSide.CENTER;
+    private ParkSide parkSide = ParkSide.NONE;
     private final ElapsedTime matchTimer = new ElapsedTime();
 
     /** Which alliance this OpMode is for. */
     protected abstract BioBuzzVision.Alliance alliance();
+
+    /** True for the "Auto PLUS PARK" OpModes: start at Red C1 / Blue D6 and park from there. */
+    protected boolean plusPark() {
+        return false;
+    }
 
     private BioBuzzHardware robot;
     private BioBuzzVision vision;
@@ -135,10 +142,14 @@ public abstract class BioBuzzAuto extends LinearOpMode {
         vision = new BioBuzzVision(hardwareMap);
         vision.alliance = alliance();
 
+        if (plusPark()) {
+            parkSide = ParkSide.CENTER;
+        }
+
         // Show what the camera sees while waiting for Start.
         while (opModeInInit()) {
-            if (gamepad1.dpad_up) {
-                parkSide = ParkSide.CENTER;
+            if (plusPark()) {
+                // Spot C is fixed for the PLUS PARK OpModes.
             } else if (gamepad1.dpad_left) {
                 parkSide = ParkSide.LEFT;
             } else if (gamepad1.dpad_right) {
@@ -161,7 +172,7 @@ public abstract class BioBuzzAuto extends LinearOpMode {
                 spot = "Spot " + (parkSide == ParkSide.LEFT ? "L" : "R")
                         + " (loading zone on drive team's " + parkSide + ")";
             }
-            telemetry.addData("Start spot", spot + "   (dpad up = C, left = L, right = R)");
+            telemetry.addData("Start spot", plusPark() ? spot : spot + "   (dpad left = L, right = R)");
             telemetry.update();
             sleep(50);
         }
