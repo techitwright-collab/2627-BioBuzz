@@ -104,28 +104,31 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
     /**
      * Spot C (Red C1 / Blue D6) PARK. Starts earlier because it's a long trip.
-     * Red path: C1 -> C2 -> B2 -> B5 -> A5. Blue (same moves): D6 -> D5 -> E5 -> E2 -> F2.
-     *   1. OUT: drive toward the hive one tile (C1 -> C2, clears the GARDEN POLLEN).
-     *   2. SLIDE: strafe one tile toward your alliance wall (C2 -> B2).
-     *   3. UP: drive along column B until the distance sensor (shooter side) reads
-     *      PARK_C_WALL_INCHES from the far wall (B2 -> B5). 27 in puts the robot
-     *      center ~36 in from the far wall = row 5.
+     * Red path: C1 -> out -> over to the A/B line -> up to row 5 -> A5.
+     * Blue (same moves): D6 -> out -> over to the E/F line -> down to row 2 -> F2.
+     *   1. OUT: drive toward the hive half a tile (clears the wall and GARDEN
+     *      without getting near the hive frame, which the robot bumped at 24 in).
+     *   2. SLIDE: strafe 1.5 tiles toward your alliance wall (to the B/A line for
+     *      red, E/F line for blue) so the drive up passes outside the hive legs.
+     *   3. UP: drive along that line until the distance sensor (shooter side) reads
+     *      PARK_C_WALL_INCHES from the far wall. 27 in puts the robot center ~36 in
+     *      from the far wall = row 5 (red) / row 2 (blue).
      *   4. IN: strafe the rest of the way into the LOADING ZONE (B5 -> A5). Stop
      *      ~3 in short of the wall: touching ANY wall at the end of auto loses LEAVE.
      */
     public static double PARK_C_BY_SECONDS = 19.0;
     public static double PARK_C_OUT_POWER = 0.4;
-    public static double PARK_C_OUT_SECONDS = 0.7;
+    public static double PARK_C_OUT_SECONDS = 0.35;
     public static double PARK_C_SLIDE_POWER = 0.5;
-    public static double PARK_C_SLIDE_SECONDS = 1.2;
-    public static double PARK_C_IN_SECONDS = 1.1;
+    public static double PARK_C_SLIDE_SECONDS = 1.8;
+    public static double PARK_C_IN_SECONDS = 0.55;
     /**
      * Used instead of the times above once the drive is calibrated with the
      * "BioBuzz Calibrate Distance" OpMode (exact inches, not affected by battery).
      */
-    public static double PARK_C_OUT_INCHES = 24.0;
-    public static double PARK_C_SLIDE_INCHES = 24.0;
-    public static double PARK_C_IN_INCHES = 21.0;
+    public static double PARK_C_OUT_INCHES = 12.0;    // half a tile: stays clear of the hive frame
+    public static double PARK_C_SLIDE_INCHES = 36.0;  // 1.5 tiles: far enough to pass outside the hive legs
+    public static double PARK_C_IN_INCHES = 10.0;
 
     /**
      * Safety limit for any encoder move: if the robot gets blocked it gives up
