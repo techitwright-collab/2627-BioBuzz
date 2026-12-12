@@ -33,9 +33,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
  *
  * "Auto PLUS PARK" OpModes (plusPark() = true) use Spot C instead: Red on tile C1
  * (audience wall), Blue on tile D6 (back wall), shooter facing the hive cell that
- * starts UP. PARK then goes out one tile, slides over to the alliance wall, and
- * drives along it until the distance sensor says it's in the LOADING ZONE
- * (Red A5 / Blue F2).
+ * starts UP. PARK path: Red C1 -> C2 -> B2 -> B5 -> A5, Blue D6 -> D5 -> E5 -> E2 -> F2
+ * (distance sensor finds row 5 / row 2).
  *
  * How to set up: start the robot against the wall with the camera/shooter side
  * facing toward the HIVE in the middle of the field. Before Start, the Driver Hub
@@ -105,24 +104,28 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
     /**
      * Spot C (Red C1 / Blue D6) PARK. Starts earlier because it's a long trip.
-     *   1. OUT: drive toward the hive about one tile (clears the GARDEN POLLEN).
-     *   2. SLIDE: strafe toward your alliance wall (~48 in). Stop ~3 in short of
-     *      the wall: touching ANY wall at the end of auto loses LEAVE.
-     *   3. UP: drive along the alliance wall until the distance sensor (shooter
-     *      side) reads PARK_C_WALL_INCHES from the far wall. 27 in puts the robot
-     *      center ~36 in from the far wall = middle of the LOADING ZONE tile.
+     * Red path: C1 -> C2 -> B2 -> B5 -> A5. Blue (same moves): D6 -> D5 -> E5 -> E2 -> F2.
+     *   1. OUT: drive toward the hive one tile (C1 -> C2, clears the GARDEN POLLEN).
+     *   2. SLIDE: strafe one tile toward your alliance wall (C2 -> B2).
+     *   3. UP: drive along column B until the distance sensor (shooter side) reads
+     *      PARK_C_WALL_INCHES from the far wall (B2 -> B5). 27 in puts the robot
+     *      center ~36 in from the far wall = row 5.
+     *   4. IN: strafe the rest of the way into the LOADING ZONE (B5 -> A5). Stop
+     *      ~3 in short of the wall: touching ANY wall at the end of auto loses LEAVE.
      */
     public static double PARK_C_BY_SECONDS = 19.0;
     public static double PARK_C_OUT_POWER = 0.4;
     public static double PARK_C_OUT_SECONDS = 0.7;
     public static double PARK_C_SLIDE_POWER = 0.5;
-    public static double PARK_C_SLIDE_SECONDS = 2.2;
+    public static double PARK_C_SLIDE_SECONDS = 1.2;
+    public static double PARK_C_IN_SECONDS = 1.1;
     /**
      * Used instead of the times above once the drive is calibrated with the
      * "BioBuzz Calibrate Distance" OpMode (exact inches, not affected by battery).
      */
     public static double PARK_C_OUT_INCHES = 24.0;
-    public static double PARK_C_SLIDE_INCHES = 45.0;
+    public static double PARK_C_SLIDE_INCHES = 24.0;
+    public static double PARK_C_IN_INCHES = 21.0;
 
     /**
      * Safety limit for any encoder move: if the robot gets blocked it gives up
@@ -340,8 +343,9 @@ public abstract class BioBuzzAuto extends LinearOpMode {
     /**
      * PARK from Spot C (Red C1 / Blue D6). The field is the same for both colors
      * turned 180 degrees, so the robot does the same moves: out toward the hive,
-     * slide to the robot's right (toward the alliance wall), then drive toward the
-     * shooter side along that wall until the distance sensor sees the far wall.
+     * one tile to the robot's right (toward the alliance wall), toward the shooter
+     * side until the distance sensor sees the far wall, then right again into the
+     * loading zone.
      */
     private void parkFromCenter(double towardHive) {
         status("Parking (C): squaring up");
@@ -352,11 +356,11 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
         // Robot's right = toward our alliance wall from this start (front faces the
         // start wall when the camera faces backward).
-        status("Parking (C): sliding to the alliance wall");
+        status("Parking (C): one tile toward the alliance wall");
         double strafe = BioBuzzVision.CAMERA_FACES_BACKWARD ? 1 : -1;
         driveDistance(0, strafe * PARK_C_SLIDE_POWER, PARK_C_SLIDE_INCHES, PARK_C_SLIDE_SECONDS);
 
-        status("Parking (C): driving into the loading zone");
+        status("Parking (C): driving up to row 5");
         stepTimer.reset();
         while (opModeIsActive() && stepTimer.seconds() < PARK_C_UP_TIMEOUT_SECONDS) {
             double inches = robot.getLaunchDistanceInches();
@@ -364,11 +368,14 @@ public abstract class BioBuzzAuto extends LinearOpMode {
                 break;
             }
             robot.driveRobotRelative(towardHive * PARK_C_UP_POWER, 0, headingHold(), 1.0);
-            telemetry.addData("Step", "Parking (C): driving into the loading zone");
+            telemetry.addData("Step", "Parking (C): driving up to row 5");
             telemetry.addData("Far wall", "%.0f in (stop at %.0f)", inches, PARK_C_WALL_INCHES);
             telemetry.update();
         }
         robot.stopDrive();
+
+        status("Parking (C): sliding into the loading zone");
+        driveDistance(0, strafe * PARK_C_SLIDE_POWER, PARK_C_IN_INCHES, PARK_C_IN_SECONDS);
     }
 
     private void driveDistance(double forward, double strafe, double inches, double fallbackSeconds) {
