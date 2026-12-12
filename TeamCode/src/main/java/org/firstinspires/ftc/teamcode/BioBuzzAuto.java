@@ -74,6 +74,12 @@ public abstract class BioBuzzAuto extends LinearOpMode {
     /** PARK: drive back toward the wall. */
     public static double RETURN_POWER = 0.4;
     public static double RETURN_TIMEOUT_SECONDS = 2.5;
+    /**
+     * PARK: after reaching the start line, back off the wall this long. LEAVE is
+     * judged at the END of auto, so the robot must not be touching the wall then.
+     * The LOADING ZONE is 11 in deep, so a few inches off the wall still counts.
+     */
+    public static double WALL_GAP_SECONDS = 0.3;
     /** PARK: sideways slide along the wall into the LOADING ZONE. Tune the time at home. */
     public static double PARK_STRAFE_POWER = 0.5;
     public static double PARK_STRAFE_SECONDS = 1.2;
@@ -93,6 +99,7 @@ public abstract class BioBuzzAuto extends LinearOpMode {
     @Override
     public void runOpMode() {
         robot = new BioBuzzHardware(hardwareMap);
+        BioBuzzTuning.load();
         vision = new BioBuzzVision(hardwareMap);
         vision.alliance = alliance();
 
@@ -202,6 +209,13 @@ public abstract class BioBuzzAuto extends LinearOpMode {
             while (opModeIsActive() && stepTimer.seconds() < RETURN_TIMEOUT_SECONDS
                     && towardWall * (startTicks - robot.getForwardTicks()) > 0) {
                 robot.driveRobotRelative(towardWall * RETURN_POWER, 0, headingHold(), 1.0);
+            }
+            robot.stopDrive();
+
+            // Back off a few inches so we're not touching the wall at the end (LEAVE).
+            stepTimer.reset();
+            while (opModeIsActive() && stepTimer.seconds() < WALL_GAP_SECONDS) {
+                robot.driveRobotRelative(leaveDirection * LEAVE_POWER, 0, headingHold(), 1.0);
             }
             robot.stopDrive();
 
