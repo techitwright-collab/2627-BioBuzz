@@ -12,6 +12,8 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   R2 (hold)         precision mode: smaller, slower movements for lining up
  *   Cross/A (hold)    auto-aim: face the HIVE CELL opening and drive to shooting distance
  *                     using the webcam and the cell's AprilTag cluster
+ *   Back / Share      switch between field-relative and robot-relative drive
+ *   Start / Options   reset heading (point the robot away from you first)
  *
  * Rumble alerts
  *   Gamepad 2 buzzes once when the flywheel reaches shooting speed
@@ -27,8 +29,6 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  * Before Start (during Init)
  *   Dpad left         aim at BLUE alliance cells
  *   Dpad right        aim at RED alliance cells
- *   Back / Share      switch between field-relative and robot-relative drive
- *   Start / Options   reset heading (point the robot away from you first)
  *
  * Flywheel
  *   Gamepad 2 L2      spin the flywheel up
