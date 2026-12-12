@@ -135,6 +135,12 @@ public abstract class BioBuzzAuto extends LinearOpMode {
     public static double PARK_C_UP_POWER = 0.5;
     public static double PARK_C_UP_TIMEOUT_SECONDS = 4.0;
     public static double PARK_C_WALL_INCHES = 27.0;
+    /**
+     * Safety cap for the UP step (row 2 -> row 5 is ~72 in). If the distance sensor
+     * never sees the far wall (blocked, mounted too high, or wrong start spot), the
+     * encoders stop the robot here instead of driving into the hive.
+     */
+    public static double PARK_C_UP_MAX_INCHES = 76.0;
 
     /** Which side of the robot the LOADING ZONE is on, chosen during Init. */
     private enum ParkSide { NONE, LEFT, RIGHT, CENTER }
@@ -362,9 +368,15 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
         status("Parking (C): driving up to row 5");
         stepTimer.reset();
+        double upStart = robot.getForwardTicks();
         while (opModeIsActive() && stepTimer.seconds() < PARK_C_UP_TIMEOUT_SECONDS) {
             double inches = robot.getLaunchDistanceInches();
             if (inches < PARK_C_WALL_INCHES) {
+                break;
+            }
+            if (BioBuzzHardware.TICKS_PER_INCH_FORWARD > 0
+                    && Math.abs(robot.getForwardTicks() - upStart) / BioBuzzHardware.TICKS_PER_INCH_FORWARD
+                        > PARK_C_UP_MAX_INCHES) {
                 break;
             }
             robot.driveRobotRelative(towardHive * PARK_C_UP_POWER, 0, headingHold(), 1.0);
