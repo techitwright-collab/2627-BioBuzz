@@ -160,6 +160,9 @@ public class BioBuzzTeleOp extends OpMode {
         telemetry.addData("Drive mode", "%s%s",
                 autoAim ? "AUTO-AIM" : (fieldRelative ? "FIELD relative" : "ROBOT relative"),
                 precision && !autoAim ? " (precision)" : "");
+        if (autoAim) {
+            telemetry.addData("Auto-aim", vision.aimStatus);
+        }
         if (tagVisible) {
             telemetry.addData("Hive cell", "%s  %.1f in  bearing %.1f deg  %s",
                     vision.target.metadata.name, vision.targetFlatDistance(),
