@@ -60,7 +60,8 @@ public class BioBuzzTeleOp extends OpMode {
 
     BioBuzzHardware robot;
     BioBuzzVision vision;
-    boolean fieldRelative = true;
+    // Robot-relative by default: "forward" is always the robot's front, no matter where it faced at Start.
+    boolean fieldRelative = false;
     boolean lastToggleButton = false;
     boolean flywheelOn = false;
 
