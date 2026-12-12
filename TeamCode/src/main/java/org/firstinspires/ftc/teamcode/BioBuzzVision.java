@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
@@ -43,8 +44,20 @@ public class BioBuzzVision {
     public static double TURN_GAIN = 0.01;    // per degree of bearing to the opening
 
     /** Speed limits while auto-aiming. */
-    public static double MAX_AUTO_SPEED = 0.5;
-    public static double MAX_AUTO_TURN = 0.3;
+    public static double MAX_AUTO_SPEED = 0.3;
+    public static double MAX_AUTO_TURN = 0.25;
+
+    /**
+     * Biggest change in drive or turn power allowed per loop. Keeps auto-aim
+     * from jerking when it starts, stops or changes direction.
+     */
+    public static double MAX_POWER_STEP = 0.03;
+
+    /**
+     * If the camera loses the tags for less than this many seconds, keep using
+     * the last view instead of slamming to a stop.
+     */
+    public static double LOST_TAG_HOLD_SECONDS = 0.3;
 
     /** Close enough to call the robot "lined up". */
     public static double DISTANCE_TOLERANCE = 2.0;  // inches
@@ -61,6 +74,18 @@ public class BioBuzzVision {
     /** The cluster being tracked this loop, or null if none qualifies. */
     public AprilTagClusterDetection target = null;
 
+    /** True when target is the last good view because the tags just dropped out. */
+    public boolean usingLastView = false;
+
+    /** What auto-aim did on the last loop, for telemetry. */
+    public String aimStatus = "idle";
+
+    private AprilTagClusterDetection lastTarget = null;
+    private final ElapsedTime sinceSeen = new ElapsedTime();
+    private final ElapsedTime sinceAimLoop = new ElapsedTime();
+    private double aimForward = 0;
+    private double aimTurn = 0;
+
     public BioBuzzVision(HardwareMap hardwareMap) {
         aprilTag = new AprilTagProcessor.Builder()
                 .setTagLibrary(AprilTagGameDatabase.getBioBuzzTagLibrary())
@@ -76,6 +101,7 @@ public class BioBuzzVision {
     /** Looks for a scorable cell. Call once per loop. Returns true if one is visible. */
     public boolean update() {
         target = null;
+        usingLastView = false;
         List<AprilTagDetection> detections = aprilTag.getDetections();
         for (AprilTagDetection detection : detections) {
             if (!(detection instanceof AprilTagClusterDetection)) {
@@ -88,6 +114,13 @@ public class BioBuzzVision {
             if (target == null || flatDistance(cluster) < flatDistance(target)) {
                 target = cluster;
             }
+        }
+        if (target != null) {
+            lastTarget = target;
+            sinceSeen.reset();
+        } else if (lastTarget != null && sinceSeen.seconds() < LOST_TAG_HOLD_SECONDS) {
+            target = lastTarget;
+            usingLastView = true;
         }
         return target != null;
     }
@@ -134,15 +167,34 @@ public class BioBuzzVision {
      * aim button. Stops the drive if no cell is visible.
      */
     public void driveToShootingPosition(BioBuzzHardware robot) {
-        if (target == null) {
-            robot.stopDrive();
-            return;
+        // Starting a new press of the aim button: ramp up from zero.
+        if (sinceAimLoop.seconds() > 0.2) {
+            aimForward = 0;
+            aimTurn = 0;
         }
-        // Robot-relative: forward +, turn clockwise +.
-        // A positive bearing means the opening is to the left, so turn counter-clockwise.
-        double forward = Range.clip(distanceError() * SPEED_GAIN, -MAX_AUTO_SPEED, MAX_AUTO_SPEED);
-        double turn = Range.clip(-target.ftcPose.bearing * TURN_GAIN, -MAX_AUTO_TURN, MAX_AUTO_TURN);
-        robot.driveRobotRelative(forward, 0, turn, 1.0);
+        sinceAimLoop.reset();
+
+        double wantForward = 0;
+        double wantTurn = 0;
+        if (target == null) {
+            aimStatus = "tags not visible - stopping";
+        } else if (isLinedUp()) {
+            aimStatus = "LINED UP";
+        } else {
+            // Robot-relative: forward +, turn clockwise +.
+            // A positive bearing means the opening is to the left, so turn counter-clockwise.
+            wantForward = Range.clip(distanceError() * SPEED_GAIN, -MAX_AUTO_SPEED, MAX_AUTO_SPEED);
+            wantTurn = Range.clip(-target.ftcPose.bearing * TURN_GAIN, -MAX_AUTO_TURN, MAX_AUTO_TURN);
+            aimStatus = String.format("%s %s%s",
+                    wantForward > 0 ? "forward" : "backward",
+                    wantTurn > 0 ? "turning right" : "turning left",
+                    usingLastView ? " (tags flickered, using last view)" : "");
+        }
+
+        // Ease toward the wanted power instead of jumping to it.
+        aimForward += Range.clip(wantForward - aimForward, -MAX_POWER_STEP, MAX_POWER_STEP);
+        aimTurn += Range.clip(wantTurn - aimTurn, -MAX_POWER_STEP, MAX_POWER_STEP);
+        robot.driveRobotRelative(aimForward, 0, aimTurn, 1.0);
     }
 
     public void close() {
