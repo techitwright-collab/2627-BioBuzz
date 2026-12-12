@@ -81,7 +81,8 @@ public class BioBuzzHardware {
         // Left side motors face the opposite way, so reverse them.
         // If the robot drives backwards or spins when pushing forward, flip these.
         frontLeft.setDirection(DcMotorSimple.Direction.REVERSE);
-        backLeft.setDirection(DcMotorSimple.Direction.REVERSE);
+        // backLeft is FORWARD: tested on the robot, REVERSE made it spin backward.
+        backLeft.setDirection(DcMotorSimple.Direction.FORWARD);
         frontRight.setDirection(DcMotorSimple.Direction.FORWARD);
         backRight.setDirection(DcMotorSimple.Direction.FORWARD);
 
