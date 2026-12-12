@@ -7,9 +7,10 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  * BioBuzz driver-controlled OpMode: mecanum drive plus flywheel launcher and intake.
  *
  * Driving (gamepad 1)
- *   Left stick        drive and strafe
- *   Right stick X     turn
- *   Left trigger      slow mode (hold)
+ *   Left stick        up = forward, down = backward, left/right = strafe
+ *   Right stick X     rotate left/right
+ *   R2 (hold)         precision mode: smaller, slower movements for lining up
+ *   X (hold)          auto-aim: drive to the shooting spot using the webcam and AprilTags
  *   Back / Share      switch between field-relative and robot-relative drive
  *   Start / Options   reset heading (point the robot away from you first)
  *
@@ -17,7 +18,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Y                 flywheel on
  *   B                 flywheel off
  *   A (hold)          feed into the flywheel (only once the flywheel is up to speed)
- *   X (hold)          back the feeder out
+ *   X (hold, gamepad 2 only) back the feeder out
  *   Right bumper      intake in (hold)
  *   Left bumper       intake out (hold)
  *   Dpad up / down    intake servo up / down
@@ -25,13 +26,14 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 @TeleOp(name = "BioBuzz TeleOp", group = "BioBuzz")
 public class BioBuzzTeleOp extends OpMode {
 
-    /** Top drive speed normally and in slow mode. */
+    /** Top drive speed normally and in precision mode (R2). */
     static final double DRIVE_SPEED = 1.0;
-    static final double SLOW_SPEED = 0.4;
+    static final double PRECISION_SPEED = 0.3;
     /** Ignore tiny stick movements so the robot doesn't creep. */
     static final double DEADZONE = 0.05;
 
     BioBuzzHardware robot;
+    BioBuzzVision vision;
     boolean fieldRelative = true;
     boolean lastToggleButton = false;
     boolean flywheelOn = false;
@@ -39,6 +41,7 @@ public class BioBuzzTeleOp extends OpMode {
     @Override
     public void init() {
         robot = new BioBuzzHardware(hardwareMap);
+        vision = new BioBuzzVision(hardwareMap);
         telemetry.addLine("BioBuzz ready. Face the robot away from the driver before pressing Start.");
         telemetry.update();
     }
@@ -54,7 +57,8 @@ public class BioBuzzTeleOp extends OpMode {
         double forward = deadzone(-gamepad1.left_stick_y);
         double strafe  = deadzone(gamepad1.left_stick_x);
         double turn    = deadzone(gamepad1.right_stick_x);
-        double speed   = gamepad1.left_trigger > 0.5 ? SLOW_SPEED : DRIVE_SPEED;
+        boolean precision = gamepad1.right_trigger > 0.5;
+        double speed   = precision ? PRECISION_SPEED : DRIVE_SPEED;
 
         boolean toggleButton = gamepad1.back;
         if (toggleButton && !lastToggleButton) {
@@ -66,7 +70,13 @@ public class BioBuzzTeleOp extends OpMode {
             robot.resetHeading();
         }
 
-        if (fieldRelative) {
+        boolean tagVisible = vision.update();
+        boolean autoAim = gamepad1.x;
+
+        if (autoAim) {
+            // Lets go of the sticks: the camera drives. Stops if no tag is visible.
+            vision.driveToShootingPosition(robot);
+        } else if (fieldRelative) {
             robot.driveFieldRelative(forward, strafe, turn, speed);
         } else {
             robot.driveRobotRelative(forward, strafe, turn, speed);
@@ -89,7 +99,7 @@ public class BioBuzzTeleOp extends OpMode {
         boolean feedRequested = gamepad1.a || gamepad2.a;
         if (feedRequested && flywheelOn && robot.isFlywheelReady()) {
             robot.setFeeder(1);
-        } else if (gamepad1.x || gamepad2.x) {
+        } else if (gamepad2.x) {
             robot.setFeeder(-1);
         } else {
             robot.setFeeder(0);
@@ -111,7 +121,16 @@ public class BioBuzzTeleOp extends OpMode {
         }
 
         // ---------------- Telemetry ----------------
-        telemetry.addData("Drive mode", fieldRelative ? "FIELD relative" : "ROBOT relative");
+        telemetry.addData("Drive mode", "%s%s",
+                autoAim ? "AUTO-AIM" : (fieldRelative ? "FIELD relative" : "ROBOT relative"),
+                precision && !autoAim ? " (precision)" : "");
+        if (tagVisible) {
+            telemetry.addData("Goal tag", "ID %d  range %.1f in  bearing %.1f deg  %s",
+                    vision.target.id, vision.target.ftcPose.range, vision.target.ftcPose.bearing,
+                    vision.isLinedUp() ? "LINED UP" : "");
+        } else {
+            telemetry.addData("Goal tag", autoAim ? "not visible, robot stopped" : "not visible");
+        }
         telemetry.addData("Heading (deg)", "%.1f", robot.getHeadingDegrees());
         telemetry.addData("Flywheel", "%s  %.0f / %.0f ticks/s",
                 flywheelOn ? (robot.isFlywheelReady() ? "READY" : "spinning up") : "off",
@@ -126,6 +145,7 @@ public class BioBuzzTeleOp extends OpMode {
     @Override
     public void stop() {
         robot.stopAll();
+        vision.close();
     }
 
     private static double deadzone(double value) {
