@@ -13,6 +13,11 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Cross/A (hold)    auto-aim: face the HIVE CELL opening and drive to shooting distance
  *                     using the webcam and the cell's AprilTag cluster
  *
+ * Rumble alerts
+ *   Gamepad 2 buzzes once when the flywheel reaches shooting speed
+ *     (again after it recovers from a shot slowing it down).
+ *   Gamepad 1 gives two quick buzzes when auto-aim is LINED UP.
+ *
  * Before Start (during Init)
  *   Dpad left         aim at BLUE alliance cells
  *   Dpad right        aim at RED alliance cells
@@ -52,6 +57,12 @@ public class BioBuzzTeleOp extends OpMode {
     boolean fieldRelative = true;
     boolean lastToggleButton = false;
     boolean flywheelOn = false;
+
+    /** Rumble alerts: each fires once, then re-arms (see loop). */
+    boolean flywheelReadyAlerted = false;
+    boolean linedUpAlerted = false;
+    /** Flywheel must drop this far below "ready" (e.g. after a shot) before it buzzes again. */
+    static final double REARM_DROP = 150;
 
     @Override
     public void init() {
@@ -122,6 +133,21 @@ public class BioBuzzTeleOp extends OpMode {
 
         // ---------------- Feeder ----------------
         boolean flywheelReady = flywheelOn && robot.isFlywheelReady();
+
+        // ---------------- Rumble alerts ----------------
+        if (flywheelReady && !flywheelReadyAlerted) {
+            gamepad2.rumble(300);
+            flywheelReadyAlerted = true;
+        } else if (!flywheelOn || robot.getFlywheelVelocity()
+                < BioBuzzHardware.FLYWHEEL_READY_VELOCITY - REARM_DROP) {
+            flywheelReadyAlerted = false;
+        }
+        if (autoAim && vision.isLinedUp() && !linedUpAlerted) {
+            gamepad1.rumbleBlips(2);
+            linedUpAlerted = true;
+        } else if (!autoAim) {
+            linedUpAlerted = false;
+        }
         boolean shootRequested = gamepad2.right_trigger > 0.5;
         boolean intakeAndFeed = shootRequested && flywheelReady;
         boolean reverseAll = gamepad2.y;
