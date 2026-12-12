@@ -137,6 +137,15 @@ public class BioBuzzHardware {
         driveRobotRelative(rotForward, rotStrafe, turn, maxPower);
     }
 
+    /**
+     * Average drive encoder position. Goes up when driving forward, down when
+     * driving backward; turning and strafing mostly cancel out.
+     */
+    public double getForwardTicks() {
+        return (frontLeft.getCurrentPosition() + frontRight.getCurrentPosition()
+                + backLeft.getCurrentPosition() + backRight.getCurrentPosition()) / 4.0;
+    }
+
     public void stopDrive() {
         driveRobotRelative(0, 0, 0, 0);
     }
