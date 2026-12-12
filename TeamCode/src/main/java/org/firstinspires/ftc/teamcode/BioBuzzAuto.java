@@ -31,9 +31,14 @@ public abstract class BioBuzzAuto extends LinearOpMode {
     public static double LEAVE_SECONDS = 0.6;
     public static double LEAVE_POWER = 0.4;
 
-    /** SCAN: turn power while searching for a cell, and how long to search. */
-    public static double SCAN_TURN_POWER = 0.2;
-    public static double SCAN_TIMEOUT_SECONDS = 5.0;
+    /**
+     * SCAN: turn a little, stop, and look. The camera blurs while the robot is
+     * turning, so it only looks for tags while stopped.
+     */
+    public static double SCAN_TURN_POWER = 0.25;
+    public static double SCAN_STEP_SECONDS = 0.25;   // how long each small turn lasts
+    public static double SCAN_LOOK_SECONDS = 0.4;    // how long to sit still and look
+    public static double SCAN_TIMEOUT_SECONDS = 10.0;
 
     /** AIM: give up aiming after this long and shoot from wherever we are. */
     public static double AIM_TIMEOUT_SECONDS = 4.0;
@@ -80,13 +85,16 @@ public abstract class BioBuzzAuto extends LinearOpMode {
         }
         robot.stopDrive();
 
-        // 2. SCAN: turn until we see our cell.
-        status("Looking for the hive cell");
+        // 2. SCAN: turn a little, stop, look, repeat, until we see our cell.
         stepTimer.reset();
-        while (opModeIsActive() && !vision.update() && stepTimer.seconds() < SCAN_TIMEOUT_SECONDS) {
-            robot.driveRobotRelative(0, 0, SCAN_TURN_POWER, 1.0);
-            telemetry.addData("Scanning", "%.1f s", stepTimer.seconds());
-            telemetry.update();
+        boolean found = lookFor(SCAN_LOOK_SECONDS);
+        while (opModeIsActive() && !found && stepTimer.seconds() < SCAN_TIMEOUT_SECONDS) {
+            ElapsedTime turnTimer = new ElapsedTime();
+            while (opModeIsActive() && turnTimer.seconds() < SCAN_STEP_SECONDS) {
+                robot.driveRobotRelative(0, 0, SCAN_TURN_POWER, 1.0);
+            }
+            robot.stopDrive();
+            found = lookFor(SCAN_LOOK_SECONDS);
         }
         robot.stopDrive();
 
@@ -135,6 +143,21 @@ public abstract class BioBuzzAuto extends LinearOpMode {
         while (opModeIsActive()) {
             idle();
         }
+    }
+
+    /** Sits still for up to {@code seconds}, watching for our cell. Returns true if seen. */
+    private boolean lookFor(double seconds) {
+        ElapsedTime lookTimer = new ElapsedTime();
+        while (opModeIsActive() && lookTimer.seconds() < seconds) {
+            if (vision.update() && !vision.usingLastView) {
+                return true;
+            }
+            telemetry.addData("Step", "Looking for the hive cell");
+            telemetry.addData("Scanning", "%.1f s", stepTimer.seconds());
+            telemetry.update();
+            sleep(20);
+        }
+        return false;
     }
 
     private void status(String step) {
