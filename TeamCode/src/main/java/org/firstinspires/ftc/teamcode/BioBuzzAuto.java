@@ -71,7 +71,13 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
     /** SHOOT: max wait for the flywheel, then how long to feed all 4 POLLEN. */
     public static double SPINUP_TIMEOUT_SECONDS = 2.5;
-    public static double FEED_SECONDS = 4.0;
+    public static double FEED_SECONDS = 6.0;
+    /**
+     * Once shooting starts, keep feeding unless the flywheel drops more than this
+     * far below its target (each shot slows it down; waiting for full "ready"
+     * after every shot was only letting one POLLEN out).
+     */
+    public static double FEED_DROP_ALLOWED = 200;
 
     /** PARK: start parking at this match time (seconds) even if shooting isn't finished. */
     public static double PARK_BY_SECONDS = 24.0;
@@ -192,14 +198,12 @@ public abstract class BioBuzzAuto extends LinearOpMode {
         if (shoot) status("Shooting");
         stepTimer.reset();
         while (shoot && opModeIsActive() && stepTimer.seconds() < FEED_SECONDS && !timeToPark()) {
-            // Only push POLLEN in while the flywheel is at speed, so shots stay consistent.
-            if (robot.isFlywheelReady()) {
-                robot.setIntake(1);
-                robot.setFeeder(1);
-            } else {
-                robot.setIntake(0);
-                robot.setFeeder(0);
-            }
+            // Keep the intake staging POLLEN the whole time. Feed while the flywheel is
+            // close enough to speed; pause only if a shot pulled it down a lot.
+            robot.setIntake(1);
+            boolean fastEnough = robot.getFlywheelVelocity()
+                    >= BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY - FEED_DROP_ALLOWED;
+            robot.setFeeder(fastEnough ? 1 : 0);
             telemetry.addData("Step", "Shooting");
             telemetry.addData("Flywheel", "%.0f ticks/s", robot.getFlywheelVelocity());
             telemetry.update();
