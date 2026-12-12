@@ -36,9 +36,9 @@ public class BioBuzzHardware {
     // ---------------- Tuning values (change these on the robot) ----------------
 
     /** Flywheel target speed in encoder ticks per second. */
-    public static double FLYWHEEL_TARGET_VELOCITY = 1125;
+    public static double FLYWHEEL_TARGET_VELOCITY = 1150;   // tuned at competition 2026-12-12
     /** The flywheel counts as "ready" when it is at least this fast. */
-    public static double FLYWHEEL_READY_VELOCITY = 1075;
+    public static double FLYWHEEL_READY_VELOCITY = 1100;
 
     /** Power for the intake motor when pulling game pieces in. */
     public static double INTAKE_POWER = 1.0;

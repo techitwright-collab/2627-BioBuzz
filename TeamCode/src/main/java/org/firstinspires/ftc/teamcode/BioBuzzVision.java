@@ -37,7 +37,7 @@ public class BioBuzzVision {
      * How far (inches, measured flat along the floor from the camera) the robot
      * should be from the cell opening when it shoots. Tune this on the field.
      */
-    public static double SHOOTING_DISTANCE = 40.0;
+    public static double SHOOTING_DISTANCE = 42.0;   // tuned at competition 2026-12-12
 
     /**
      * True when launchCam (and the shooter) face out the BACK of the robot, so
