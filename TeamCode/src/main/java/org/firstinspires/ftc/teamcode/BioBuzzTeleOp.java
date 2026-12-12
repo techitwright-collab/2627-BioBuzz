@@ -21,7 +21,8 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *
  * Intake and feeder (gamepad 2)
  *   R1 (hold)         spin the intake motor
- *   R2 (hold)         spin the intake motor AND the crServo feeder together
+ *   R2 (hold)         spin the intake motor AND the crServo feeder together,
+ *                     but only once the flywheel is on and up to speed
  *   Triangle/Y (hold) reverse the intake motor AND the crServo (clear a jam)
  *   Cross/A (hold)    reverse just the intake motor
  *
@@ -105,7 +106,9 @@ public class BioBuzzTeleOp extends OpMode {
         }
 
         // ---------------- Feeder ----------------
-        boolean intakeAndFeed = gamepad2.right_trigger > 0.5;
+        boolean flywheelReady = flywheelOn && robot.isFlywheelReady();
+        boolean shootRequested = gamepad2.right_trigger > 0.5;
+        boolean intakeAndFeed = shootRequested && flywheelReady;
         boolean reverseAll = gamepad2.y;
         boolean reverseIntake = gamepad2.a;
         boolean feedRequested = gamepad1.a;
@@ -113,7 +116,7 @@ public class BioBuzzTeleOp extends OpMode {
             robot.setFeeder(-1);
         } else if (intakeAndFeed) {
             robot.setFeeder(1);
-        } else if (feedRequested && flywheelOn && robot.isFlywheelReady()) {
+        } else if (feedRequested && flywheelReady) {
             robot.setFeeder(1);
         } else if (gamepad2.x) {
             robot.setFeeder(-1);
@@ -153,7 +156,7 @@ public class BioBuzzTeleOp extends OpMode {
         telemetry.addData("Flywheel", "%s  %.0f / %.0f ticks/s",
                 flywheelOn ? (robot.isFlywheelReady() ? "READY" : "spinning up") : "off",
                 robot.getFlywheelVelocity(), BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY);
-        if (feedRequested && !(flywheelOn && robot.isFlywheelReady())) {
+        if ((feedRequested || shootRequested) && !flywheelReady) {
             telemetry.addLine("Feeder waiting: turn on the flywheel (L2 on gamepad 2) and let it reach speed");
         }
         telemetry.addData("Launch distance (in)", "%.1f", robot.getLaunchDistanceInches());
