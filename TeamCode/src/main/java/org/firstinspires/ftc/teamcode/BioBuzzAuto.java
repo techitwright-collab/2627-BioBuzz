@@ -29,7 +29,11 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
  * Standard start spots: against your alliance wall (the wall the drive team stands
  * behind), shooter facing the HIVE, right NEXT TO the LOADING ZONE but not in it.
  * Spot L = loading zone on the drive team's LEFT, Spot R = on their RIGHT.
- * Pick the spot during Init with dpad left / dpad right on gamepad 1.
+ * Spot C = the team's competition start: Red on tile C1 (audience wall), Blue on
+ * tile D6 (back wall), shooter facing the hive cell that starts UP. PARK then goes
+ * out one tile, slides over to the alliance wall, and drives along it until the
+ * distance sensor says it's in the LOADING ZONE (Red A5 / Blue F2).
+ * Pick the spot during Init with gamepad 1 dpad: up = C (default), left = L, right = R.
  *
  * How to set up: start the robot against the wall with the camera/shooter side
  * facing toward the HIVE in the middle of the field. Before Start, the Driver Hub
@@ -94,9 +98,27 @@ public abstract class BioBuzzAuto extends LinearOpMode {
     public static double PARK_STRAFE_POWER = 0.5;
     public static double PARK_STRAFE_SECONDS = 1.2;
 
+    /**
+     * Spot C (Red C1 / Blue D6) PARK. Starts earlier because it's a long trip.
+     *   1. OUT: drive toward the hive about one tile (clears the GARDEN POLLEN).
+     *   2. SLIDE: strafe toward your alliance wall (~48 in). Stop ~3 in short of
+     *      the wall: touching ANY wall at the end of auto loses LEAVE.
+     *   3. UP: drive along the alliance wall until the distance sensor (shooter
+     *      side) reads PARK_C_WALL_INCHES from the far wall. 27 in puts the robot
+     *      center ~36 in from the far wall = middle of the LOADING ZONE tile.
+     */
+    public static double PARK_C_BY_SECONDS = 19.0;
+    public static double PARK_C_OUT_POWER = 0.4;
+    public static double PARK_C_OUT_SECONDS = 0.7;
+    public static double PARK_C_SLIDE_POWER = 0.5;
+    public static double PARK_C_SLIDE_SECONDS = 2.2;
+    public static double PARK_C_UP_POWER = 0.5;
+    public static double PARK_C_UP_TIMEOUT_SECONDS = 4.0;
+    public static double PARK_C_WALL_INCHES = 27.0;
+
     /** Which side of the robot the LOADING ZONE is on, chosen during Init. */
-    private enum ParkSide { NONE, LEFT, RIGHT }
-    private ParkSide parkSide = ParkSide.NONE;
+    private enum ParkSide { NONE, LEFT, RIGHT, CENTER }
+    private ParkSide parkSide = ParkSide.CENTER;
     private final ElapsedTime matchTimer = new ElapsedTime();
 
     /** Which alliance this OpMode is for. */
@@ -115,7 +137,9 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
         // Show what the camera sees while waiting for Start.
         while (opModeInInit()) {
-            if (gamepad1.dpad_left) {
+            if (gamepad1.dpad_up) {
+                parkSide = ParkSide.CENTER;
+            } else if (gamepad1.dpad_left) {
                 parkSide = ParkSide.LEFT;
             } else if (gamepad1.dpad_right) {
                 parkSide = ParkSide.RIGHT;
@@ -127,10 +151,17 @@ public abstract class BioBuzzAuto extends LinearOpMode {
                         vision.targetFlatDistance(), vision.target.ftcPose.bearing)
                     : "not visible yet (robot will scan for it)");
             telemetry.addLine("Point the camera/shooter side toward the HIVE.");
-            telemetry.addData("Start spot", parkSide == ParkSide.NONE
-                    ? "NOT SET - robot will NOT park. Dpad left = Spot L, dpad right = Spot R"
-                    : "Spot " + (parkSide == ParkSide.LEFT ? "L" : "R")
-                        + " (loading zone on drive team's " + parkSide + ")");
+            String spot;
+            if (parkSide == ParkSide.CENTER) {
+                spot = "Spot C: " + (alliance() == BioBuzzVision.Alliance.RED
+                        ? "tile C1 (audience wall)" : "tile D6 (back wall)");
+            } else if (parkSide == ParkSide.NONE) {
+                spot = "NOT SET - robot will NOT park";
+            } else {
+                spot = "Spot " + (parkSide == ParkSide.LEFT ? "L" : "R")
+                        + " (loading zone on drive team's " + parkSide + ")";
+            }
+            telemetry.addData("Start spot", spot + "   (dpad up = C, left = L, right = R)");
             telemetry.update();
             sleep(50);
         }
@@ -214,7 +245,9 @@ public abstract class BioBuzzAuto extends LinearOpMode {
         robot.stopFlywheel();
 
         // 5. PARK in the LOADING ZONE.
-        if (parkSide != ParkSide.NONE) {
+        if (parkSide == ParkSide.CENTER) {
+            parkFromCenter(leaveDirection);
+        } else if (parkSide != ParkSide.NONE) {
             status("Parking: squaring up to the wall");
             turnToHeading(0);
 
@@ -279,7 +312,50 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
     /** True once it's time to stop shooting and go park. */
     private boolean timeToPark() {
-        return parkSide != ParkSide.NONE && matchTimer.seconds() > PARK_BY_SECONDS;
+        double parkBy = parkSide == ParkSide.CENTER ? PARK_C_BY_SECONDS : PARK_BY_SECONDS;
+        return parkSide != ParkSide.NONE && matchTimer.seconds() > parkBy;
+    }
+
+    /**
+     * PARK from Spot C (Red C1 / Blue D6). The field is the same for both colors
+     * turned 180 degrees, so the robot does the same moves: out toward the hive,
+     * slide to the robot's right (toward the alliance wall), then drive toward the
+     * shooter side along that wall until the distance sensor sees the far wall.
+     */
+    private void parkFromCenter(double towardHive) {
+        status("Parking (C): squaring up");
+        turnToHeading(0);
+
+        status("Parking (C): out one tile");
+        stepTimer.reset();
+        while (opModeIsActive() && stepTimer.seconds() < PARK_C_OUT_SECONDS) {
+            robot.driveRobotRelative(towardHive * PARK_C_OUT_POWER, 0, headingHold(), 1.0);
+        }
+        robot.stopDrive();
+
+        // Robot's right = toward our alliance wall from this start (front faces the
+        // start wall when the camera faces backward).
+        status("Parking (C): sliding to the alliance wall");
+        double strafe = BioBuzzVision.CAMERA_FACES_BACKWARD ? 1 : -1;
+        stepTimer.reset();
+        while (opModeIsActive() && stepTimer.seconds() < PARK_C_SLIDE_SECONDS) {
+            robot.driveRobotRelative(0, strafe * PARK_C_SLIDE_POWER, headingHold(), 1.0);
+        }
+        robot.stopDrive();
+
+        status("Parking (C): driving into the loading zone");
+        stepTimer.reset();
+        while (opModeIsActive() && stepTimer.seconds() < PARK_C_UP_TIMEOUT_SECONDS) {
+            double inches = robot.getLaunchDistanceInches();
+            if (inches < PARK_C_WALL_INCHES) {
+                break;
+            }
+            robot.driveRobotRelative(towardHive * PARK_C_UP_POWER, 0, headingHold(), 1.0);
+            telemetry.addData("Step", "Parking (C): driving into the loading zone");
+            telemetry.addData("Far wall", "%.0f in (stop at %.0f)", inches, PARK_C_WALL_INCHES);
+            telemetry.update();
+        }
+        robot.stopDrive();
     }
 
     /** Small turn correction that keeps the robot square to the wall (heading 0). */
