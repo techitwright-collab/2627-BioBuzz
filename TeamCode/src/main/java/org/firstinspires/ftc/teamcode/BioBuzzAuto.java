@@ -118,7 +118,8 @@ public abstract class BioBuzzAuto extends LinearOpMode {
      */
     public static double PARK_C_BY_SECONDS = 19.0;
     public static double PARK_C_OUT_POWER = 0.4;
-    public static double PARK_C_OUT_SECONDS = 0.35;
+    public static double PARK_C_BACK_SECONDS = 0.5;      // back-away time if not calibrated
+    public static double PARK_C_BACK_MAX_SECONDS = 2.0;  // safety cap when calibrated
     public static double PARK_C_SLIDE_POWER = 0.5;
     public static double PARK_C_SLIDE_SECONDS = 1.8;
     public static double PARK_C_IN_SECONDS = 0.55;
@@ -287,7 +288,7 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
         // 5. PARK in the LOADING ZONE.
         if (parkSide == ParkSide.CENTER) {
-            parkFromCenter(leaveDirection);
+            parkFromCenter(leaveDirection, startTicks);
         } else if (parkSide != ParkSide.NONE) {
             status("Parking: squaring up to the wall");
             turnToHeading(0);
@@ -351,17 +352,50 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
     /**
      * PARK from Spot C (Red C1 / Blue D6). The field is the same for both colors
-     * turned 180 degrees, so the robot does the same moves: out toward the hive,
+     * turned 180 degrees, so the robot does the same moves: back off to half a tile
+     * from the start wall (before turning, so it never swings into the hive),
      * one tile to the robot's right (toward the alliance wall), toward the shooter
      * side until the distance sensor sees the far wall, then right again into the
      * loading zone.
      */
-    private void parkFromCenter(double towardHive) {
+    private void parkFromCenter(double towardHive, double startTicks) {
+        // After aiming the robot can be close to the hive. Turning there swings a
+        // corner into the hive, so first back straight away (no turning) until we
+        // are only PARK_C_OUT_INCHES from the start wall, then square up.
+        status("Parking (C): backing away from the hive");
+        boolean calibrated = BioBuzzHardware.TICKS_PER_INCH_FORWARD > 0;
+        stepTimer.reset();
+        while (opModeIsActive()) {
+            if (calibrated) {
+                if (outInches(towardHive, startTicks) <= PARK_C_OUT_INCHES
+                        || stepTimer.seconds() > PARK_C_BACK_MAX_SECONDS) {
+                    break;
+                }
+            } else if (stepTimer.seconds() > PARK_C_BACK_SECONDS) {
+                break;
+            }
+            robot.driveRobotRelative(-towardHive * PARK_C_OUT_POWER, 0, 0, 1.0);
+            telemetry.addData("Step", "Parking (C): backing away from the hive");
+            if (calibrated) {
+                telemetry.addData("Out from wall", "%.0f in (target %.0f)",
+                        outInches(towardHive, startTicks), PARK_C_OUT_INCHES);
+            }
+            telemetry.update();
+        }
+        robot.stopDrive();
+
         status("Parking (C): squaring up");
         turnToHeading(0);
 
-        status("Parking (C): out one tile");
-        driveDistance(towardHive * PARK_C_OUT_POWER, 0, PARK_C_OUT_INCHES, PARK_C_OUT_SECONDS);
+        // Now square, fix the distance from the start wall (in or out) if we can measure it.
+        if (calibrated) {
+            double error = PARK_C_OUT_INCHES - outInches(towardHive, startTicks);
+            if (Math.abs(error) > 2) {
+                status("Parking (C): half a tile off the wall");
+                driveDistance(Math.signum(error) * towardHive * PARK_C_OUT_POWER, 0,
+                        Math.abs(error), 0);
+            }
+        }
 
         // Robot's right = toward our alliance wall from this start (front faces the
         // start wall when the camera faces backward).
@@ -391,6 +425,12 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
         status("Parking (C): sliding into the loading zone");
         driveDistance(0, strafe * PARK_C_SLIDE_POWER, PARK_C_IN_INCHES, PARK_C_IN_SECONDS);
+    }
+
+    /** How far (inches) the robot is from where it started, toward the hive. */
+    private double outInches(double towardHive, double startTicks) {
+        return towardHive * (robot.getForwardTicks() - startTicks)
+                / BioBuzzHardware.TICKS_PER_INCH_FORWARD;
     }
 
     private void driveDistance(double forward, double strafe, double inches, double fallbackSeconds) {
