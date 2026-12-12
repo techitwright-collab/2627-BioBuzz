@@ -146,6 +146,22 @@ public class BioBuzzHardware {
                 + backLeft.getCurrentPosition() + backRight.getCurrentPosition()) / 4.0;
     }
 
+    /**
+     * Average drive encoder movement sideways. Goes up when strafing right
+     * (front-left and back-right forward, the other two backward).
+     */
+    public double getStrafeTicks() {
+        return (frontLeft.getCurrentPosition() - frontRight.getCurrentPosition()
+                - backLeft.getCurrentPosition() + backRight.getCurrentPosition()) / 4.0;
+    }
+
+    /**
+     * Encoder ticks per inch, measured with the "BioBuzz Calibrate Distance" OpMode
+     * and saved on the robot. 0 = not calibrated yet (autos fall back to timed moves).
+     */
+    public static double TICKS_PER_INCH_FORWARD = 0;
+    public static double TICKS_PER_INCH_STRAFE = 0;
+
     public void stopDrive() {
         driveRobotRelative(0, 0, 0, 0);
     }

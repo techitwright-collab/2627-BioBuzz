@@ -13,6 +13,8 @@ import java.io.File;
  * Saved values:
  *   flywheel  - BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY (ticks/s)
  *   distance  - BioBuzzVision.SHOOTING_DISTANCE (inches)
+ *   fwdTpi    - BioBuzzHardware.TICKS_PER_INCH_FORWARD (from Calibrate Distance)
+ *   strafeTpi - BioBuzzHardware.TICKS_PER_INCH_STRAFE  (from Calibrate Distance)
  *
  * The file lives at FIRST/settings/biobuzz_tuning.txt on the Control Hub.
  * Delete it to go back to the defaults in the code.
@@ -51,6 +53,10 @@ public class BioBuzzTuning {
                     setFlywheel(value);
                 } else if (parts[0].trim().equals("distance")) {
                     setDistance(value);
+                } else if (parts[0].trim().equals("fwdTpi")) {
+                    BioBuzzHardware.TICKS_PER_INCH_FORWARD = Math.max(0, value);
+                } else if (parts[0].trim().equals("strafeTpi")) {
+                    BioBuzzHardware.TICKS_PER_INCH_STRAFE = Math.max(0, value);
                 }
             }
         } catch (Exception e) {
@@ -61,8 +67,9 @@ public class BioBuzzTuning {
     /** Saves the current values to the Control Hub. */
     public static void save() {
         try {
-            ReadWriteFile.writeFile(file(), String.format("flywheel=%.0f\ndistance=%.1f\n",
-                    BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY, BioBuzzVision.SHOOTING_DISTANCE));
+            ReadWriteFile.writeFile(file(), String.format("flywheel=%.0f\ndistance=%.1f\nfwdTpi=%.3f\nstrafeTpi=%.3f\n",
+                    BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY, BioBuzzVision.SHOOTING_DISTANCE,
+                    BioBuzzHardware.TICKS_PER_INCH_FORWARD, BioBuzzHardware.TICKS_PER_INCH_STRAFE));
         } catch (Exception e) {
             // Ignore: the new values still apply until the robot restarts.
         }

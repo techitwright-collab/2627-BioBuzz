@@ -3,9 +3,6 @@ package org.firstinspires.ftc.teamcode;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
-import com.qualcomm.robotcore.util.Range;
-
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 
 /**
  * BACKUP autonomous: LEAVE + PARK only (3 + 5 = 8 points). No camera, no shooting.
@@ -28,6 +25,7 @@ public class BioBuzzAutoParkOnly extends LinearOpMode {
     @Override
     public void runOpMode() {
         BioBuzzHardware robot = new BioBuzzHardware(hardwareMap);
+        BioBuzzTuning.load();   // drive calibration (ticks per inch)
         int side = 0;   // +1 = Spot L, -1 = Spot R, 0 = not set
 
         while (opModeInInit()) {
@@ -53,19 +51,14 @@ public class BioBuzzAutoParkOnly extends LinearOpMode {
 
         // LEAVE: a few inches off the wall, toward the HIVE (camera/shooter side).
         double offWall = BioBuzzVision.CAMERA_FACES_BACKWARD ? -1 : 1;
-        timer.reset();
-        while (opModeIsActive() && timer.seconds() < BioBuzzAuto.WALL_GAP_SECONDS) {
-            robot.driveRobotRelative(offWall * BioBuzzAuto.LEAVE_POWER, 0, hold(robot), 1.0);
-        }
-        robot.stopDrive();
+        BioBuzzAuto.driveDistance(this, robot, offWall * BioBuzzAuto.LEAVE_POWER, 0,
+                BioBuzzAuto.WALL_GAP_INCHES, BioBuzzAuto.WALL_GAP_SECONDS);
 
         // PARK: slide sideways along the wall into the loading zone.
         if (side != 0) {
             double strafe = side * (BioBuzzVision.CAMERA_FACES_BACKWARD ? 1 : -1);
-            timer.reset();
-            while (opModeIsActive() && timer.seconds() < BioBuzzAuto.PARK_STRAFE_SECONDS) {
-                robot.driveRobotRelative(0, strafe * BioBuzzAuto.PARK_STRAFE_POWER, hold(robot), 1.0);
-            }
+            BioBuzzAuto.driveDistance(this, robot, 0, strafe * BioBuzzAuto.PARK_STRAFE_POWER,
+                    BioBuzzAuto.PARK_STRAFE_INCHES, BioBuzzAuto.PARK_STRAFE_SECONDS);
         }
         robot.stopAll();
         telemetry.addData("Step", "Done");
@@ -73,11 +66,5 @@ public class BioBuzzAutoParkOnly extends LinearOpMode {
         while (opModeIsActive()) {
             idle();
         }
-    }
-
-    /** Keeps the robot square to the wall while it drives. */
-    private double hold(BioBuzzHardware robot) {
-        double error = AngleUnit.normalizeDegrees(0 - robot.getHeadingDegrees());
-        return Range.clip(-error * BioBuzzAuto.TURN_P, -0.2, 0.2);
     }
 }
