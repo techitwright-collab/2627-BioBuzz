@@ -14,6 +14,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   4. Press TRIANGLE again. Strafe exactly 48 in sideways (left stick left/right).
  *      Press CIRCLE to save the STRAFE value.
  * Values are saved on the robot with the other tuning values.
+ * SHARE clears both values (back to 0), so the autos go back to the old timed moves.
  */
 @TeleOp(name = "BioBuzz Calibrate Distance", group = "BioBuzz")
 public class BioBuzzCalibrateDistance extends LinearOpMode {
@@ -57,6 +58,12 @@ public class BioBuzzCalibrateDistance extends LinearOpMode {
                 strafeZero = robot.getStrafeTicks();
                 robot.resetHeading();
                 message = "Zeroed. Drive exactly " + TEST_INCHES + " in.";
+            } else if (gamepad1.back) {
+                BioBuzzHardware.TICKS_PER_INCH_FORWARD = 0;
+                BioBuzzHardware.TICKS_PER_INCH_STRAFE = 0;
+                BioBuzzTuning.save();
+                message = "CLEARED: autos use the old timed moves again.";
+                sleep(300);
             } else if (gamepad1.a && fwdTpi > 1) {
                 BioBuzzHardware.TICKS_PER_INCH_FORWARD = fwdTpi;
                 BioBuzzTuning.save();
@@ -74,7 +81,7 @@ public class BioBuzzCalibrateDistance extends LinearOpMode {
             telemetry.addData("Strafe ticks", "%.0f  (= %.2f ticks/in if you went %.0f in)", str, strTpi, TEST_INCHES);
             telemetry.addData("Saved", "forward %.2f, strafe %.2f ticks/in (0 = not set)",
                     BioBuzzHardware.TICKS_PER_INCH_FORWARD, BioBuzzHardware.TICKS_PER_INCH_STRAFE);
-            telemetry.addLine("TRIANGLE = zero, CROSS = save forward, CIRCLE = save strafe");
+            telemetry.addLine("TRIANGLE = zero, CROSS = save forward, CIRCLE = save strafe, SHARE = clear (timed moves)");
             telemetry.addLine("If ticks stay at 0, a drive motor encoder cable is unplugged.");
             telemetry.update();
         }
