@@ -20,7 +20,15 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
  *      If it still sees nothing, it turns back to straight ahead and shoots anyway.
  *   4. AIM: uses the same auto-aim as TeleOp to face the cell at shooting distance.
  *   5. SHOOT: once the flywheel is up to speed, runs the intake + feeder to launch all 4 POLLEN.
- *   6. Stops everything.
+ *   6. PARK: turns back square to the wall, drives back to where it started, then
+ *      strafes sideways into the LOADING ZONE. Starts by PARK_BY_SECONDS no matter what,
+ *      so it always has time to park.
+ *   7. Stops everything.
+ *
+ * Standard start spots: against your alliance wall (the wall the drive team stands
+ * behind), shooter facing the HIVE, right NEXT TO the LOADING ZONE but not in it.
+ * Spot L = loading zone on the drive team's LEFT, Spot R = on their RIGHT.
+ * Pick the spot during Init with dpad left / dpad right on gamepad 1.
  *
  * How to set up: start the robot against the wall with the camera/shooter side
  * facing toward the HIVE in the middle of the field. Before Start, the Driver Hub
@@ -45,7 +53,7 @@ public abstract class BioBuzzAuto extends LinearOpMode {
     public static double SWEEP_RIGHT_DEG = -45;
     public static double SWEEP_STEP_DEG = 10;
     public static double SCAN_LOOK_SECONDS = 0.4;    // how long to sit still and look
-    public static double SCAN_TIMEOUT_SECONDS = 12.0;
+    public static double SCAN_TIMEOUT_SECONDS = 8.0;
 
     /** Gyro turning: power per degree of error, limits, and when it's close enough. */
     public static double TURN_P = 0.02;
@@ -60,6 +68,20 @@ public abstract class BioBuzzAuto extends LinearOpMode {
     /** SHOOT: max wait for the flywheel, then how long to feed all 4 POLLEN. */
     public static double SPINUP_TIMEOUT_SECONDS = 2.5;
     public static double FEED_SECONDS = 4.0;
+
+    /** PARK: start parking at this match time (seconds) even if shooting isn't finished. */
+    public static double PARK_BY_SECONDS = 24.0;
+    /** PARK: drive back toward the wall. */
+    public static double RETURN_POWER = 0.4;
+    public static double RETURN_TIMEOUT_SECONDS = 2.5;
+    /** PARK: sideways slide along the wall into the LOADING ZONE. Tune the time at home. */
+    public static double PARK_STRAFE_POWER = 0.5;
+    public static double PARK_STRAFE_SECONDS = 1.2;
+
+    /** Which side of the robot the LOADING ZONE is on, chosen during Init. */
+    private enum ParkSide { NONE, LEFT, RIGHT }
+    private ParkSide parkSide = ParkSide.NONE;
+    private final ElapsedTime matchTimer = new ElapsedTime();
 
     /** Which alliance this OpMode is for. */
     protected abstract BioBuzzVision.Alliance alliance();
@@ -76,6 +98,11 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
         // Show what the camera sees while waiting for Start.
         while (opModeInInit()) {
+            if (gamepad1.dpad_left) {
+                parkSide = ParkSide.LEFT;
+            } else if (gamepad1.dpad_right) {
+                parkSide = ParkSide.RIGHT;
+            }
             boolean seen = vision.update();
             telemetry.addData("BioBuzz Auto", "%s alliance", alliance());
             telemetry.addData("Hive cell", seen
@@ -83,11 +110,17 @@ public abstract class BioBuzzAuto extends LinearOpMode {
                         vision.targetFlatDistance(), vision.target.ftcPose.bearing)
                     : "not visible yet (robot will scan for it)");
             telemetry.addLine("Point the camera/shooter side toward the HIVE.");
+            telemetry.addData("Start spot", parkSide == ParkSide.NONE
+                    ? "NOT SET - robot will NOT park. Dpad left = Spot L, dpad right = Spot R"
+                    : "Spot " + (parkSide == ParkSide.LEFT ? "L" : "R")
+                        + " (loading zone on drive team's " + parkSide + ")");
             telemetry.update();
             sleep(50);
         }
 
+        matchTimer.reset();
         robot.resetHeading();
+        double startTicks = robot.getForwardTicks();
         robot.startFlywheel();
 
         // 1. LEAVE: drive toward the camera/shooter side, off the wall.
@@ -117,7 +150,7 @@ public abstract class BioBuzzAuto extends LinearOpMode {
 
         // 3. AIM: same as holding the aim button in TeleOp.
         stepTimer.reset();
-        while (opModeIsActive() && stepTimer.seconds() < AIM_TIMEOUT_SECONDS) {
+        while (opModeIsActive() && stepTimer.seconds() < AIM_TIMEOUT_SECONDS && !timeToPark()) {
             vision.update();
             if (vision.isLinedUp()) {
                 break;
@@ -133,13 +166,13 @@ public abstract class BioBuzzAuto extends LinearOpMode {
         status("Spinning up the flywheel");
         stepTimer.reset();
         while (opModeIsActive() && !robot.isFlywheelReady()
-                && stepTimer.seconds() < SPINUP_TIMEOUT_SECONDS) {
+                && stepTimer.seconds() < SPINUP_TIMEOUT_SECONDS && !timeToPark()) {
             idle();
         }
 
         status("Shooting");
         stepTimer.reset();
-        while (opModeIsActive() && stepTimer.seconds() < FEED_SECONDS) {
+        while (opModeIsActive() && stepTimer.seconds() < FEED_SECONDS && !timeToPark()) {
             // Only push POLLEN in while the flywheel is at speed, so shots stay consistent.
             if (robot.isFlywheelReady()) {
                 robot.setIntake(1);
@@ -153,7 +186,38 @@ public abstract class BioBuzzAuto extends LinearOpMode {
             telemetry.update();
         }
 
-        // 5. Done.
+        robot.setIntake(0);
+        robot.setFeeder(0);
+        robot.stopFlywheel();
+
+        // 5. PARK in the LOADING ZONE.
+        if (parkSide != ParkSide.NONE) {
+            status("Parking: squaring up to the wall");
+            turnToHeading(0);
+
+            // Drive back toward the wall until we're back where we started.
+            status("Parking: back to the wall");
+            double towardWall = -leaveDirection;
+            stepTimer.reset();
+            while (opModeIsActive() && stepTimer.seconds() < RETURN_TIMEOUT_SECONDS
+                    && towardWall * (startTicks - robot.getForwardTicks()) > 0) {
+                robot.driveRobotRelative(towardWall * RETURN_POWER, 0, headingHold(), 1.0);
+            }
+            robot.stopDrive();
+
+            // Slide sideways into the loading zone. The drive team's left is the
+            // robot's right when the robot's front faces the wall (camera faces back).
+            status("Parking: sliding into the loading zone");
+            double strafe = (parkSide == ParkSide.LEFT ? 1 : -1)
+                    * (BioBuzzVision.CAMERA_FACES_BACKWARD ? 1 : -1);
+            stepTimer.reset();
+            while (opModeIsActive() && stepTimer.seconds() < PARK_STRAFE_SECONDS) {
+                robot.driveRobotRelative(0, strafe * PARK_STRAFE_POWER, headingHold(), 1.0);
+            }
+            robot.stopDrive();
+        }
+
+        // 6. Done.
         robot.stopAll();
         vision.close();
         status("Done");
@@ -181,6 +245,17 @@ public abstract class BioBuzzAuto extends LinearOpMode {
             telemetry.update();
         }
         robot.stopDrive();
+    }
+
+    /** True once it's time to stop shooting and go park. */
+    private boolean timeToPark() {
+        return parkSide != ParkSide.NONE && matchTimer.seconds() > PARK_BY_SECONDS;
+    }
+
+    /** Small turn correction that keeps the robot square to the wall (heading 0). */
+    private double headingHold() {
+        double error = AngleUnit.normalizeDegrees(0 - robot.getHeadingDegrees());
+        return Range.clip(-error * TURN_P, -0.2, 0.2);
     }
 
     /** Sits still for up to {@code seconds}, watching for our cell. Returns true if seen. */
