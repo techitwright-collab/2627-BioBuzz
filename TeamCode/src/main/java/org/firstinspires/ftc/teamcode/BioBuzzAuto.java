@@ -240,6 +240,13 @@ public abstract class BioBuzzAuto extends LinearOpMode {
         }
         robot.stopDrive();
 
+        // Shot map: set the flywheel speed for how far away we actually are.
+        if (shoot && BioBuzzShotMap.isOn() && vision.target != null) {
+            robot.setFlywheelTarget(BioBuzzShotMap.speedFor(vision.targetFlatDistance(),
+                    BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY));
+            robot.startFlywheel();
+        }
+
         // 4. SHOOT: wait for the flywheel, then feed all the POLLEN.
         if (shoot) status("Spinning up the flywheel");
         stepTimer.reset();
@@ -255,7 +262,7 @@ public abstract class BioBuzzAuto extends LinearOpMode {
             // close enough to speed; pause only if a shot pulled it down a lot.
             robot.setIntake(1);
             boolean fastEnough = robot.getFlywheelVelocity()
-                    >= BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY - FEED_DROP_ALLOWED;
+                    >= robot.getFlywheelTarget() - FEED_DROP_ALLOWED;
             robot.setFeeder(fastEnough ? 1 : 0);
             telemetry.addData("Step", "Shooting");
             telemetry.addData("Flywheel", "%.0f ticks/s", robot.getFlywheelVelocity());

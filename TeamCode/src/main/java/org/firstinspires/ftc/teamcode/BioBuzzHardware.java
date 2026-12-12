@@ -182,8 +182,23 @@ public class BioBuzzHardware {
 
     // ---------------- Launcher ----------------
 
+    /**
+     * The speed the flywheel is aiming for right now. Normally
+     * FLYWHEEL_TARGET_VELOCITY; the shot map changes it by distance.
+     */
+    private double flywheelTarget = -1;
+
+    public double getFlywheelTarget() {
+        return flywheelTarget > 0 ? flywheelTarget : FLYWHEEL_TARGET_VELOCITY;
+    }
+
+    /** Sets the target speed (takes effect next time startFlywheel() is called). */
+    public void setFlywheelTarget(double ticksPerSecond) {
+        flywheelTarget = ticksPerSecond;
+    }
+
     public void startFlywheel() {
-        flywheel.setVelocity(FLYWHEEL_TARGET_VELOCITY);
+        flywheel.setVelocity(getFlywheelTarget());
     }
 
     public void stopFlywheel() {
@@ -195,7 +210,9 @@ public class BioBuzzHardware {
     }
 
     public boolean isFlywheelReady() {
-        return flywheel.getVelocity() >= FLYWHEEL_READY_VELOCITY;
+        // Same margin below the target as FLYWHEEL_READY_VELOCITY uses.
+        double margin = FLYWHEEL_TARGET_VELOCITY - FLYWHEEL_READY_VELOCITY;
+        return flywheel.getVelocity() >= getFlywheelTarget() - margin;
     }
 
     /** +1 feeds toward the flywheel, -1 backs out, 0 stops. */

@@ -24,6 +24,8 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Hold gamepad 2 SHARE/BACK, then:
  *     Dpad up / down     flywheel speed +25 / -25 ticks/s
  *     Dpad right / left  shooting distance +1 / -1 inch
+ *     Cross              shot map: record (camera distance, flywheel speed)
+ *     Triangle           shot map: clear all points
  *   (The intake servo ignores the dpad while SHARE is held.)
  *
  * Before Start (during Init)
@@ -66,7 +68,10 @@ public class BioBuzzTeleOp extends OpMode {
     boolean flywheelOn = false;
 
     /** Rumble alerts: each fires once, then re-arms (see loop). */
-    boolean lastTuneUp, lastTuneDown, lastTuneLeft, lastTuneRight;
+    boolean lastTuneUp, lastTuneDown, lastTuneLeft, lastTuneRight, lastTuneCross, lastTuneTriangle;
+    /** True after the driver changes the speed by hand, until a map point is recorded. */
+    boolean manualSpeed = false;
+    double lastMapSpeed = -1;
     boolean flywheelReadyAlerted = false;
     boolean linedUpAlerted = false;
     /** Flywheel must drop this far below "ready" (e.g. after a shot) before it buzzes again. */
@@ -134,6 +139,19 @@ public class BioBuzzTeleOp extends OpMode {
             flywheelOn = false;
         }
 
+        // Shot map: pick the flywheel speed from how far away the hive cell is.
+        double flywheelTarget = BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY;
+        boolean mapActive = BioBuzzShotMap.isOn() && !manualSpeed;
+        if (mapActive) {
+            if (tagVisible) {
+                lastMapSpeed = BioBuzzShotMap.speedFor(vision.targetFlatDistance(), flywheelTarget);
+            }
+            if (lastMapSpeed > 0) {
+                flywheelTarget = lastMapSpeed;   // hold the last value if the tags drop out
+            }
+        }
+        robot.setFlywheelTarget(flywheelTarget);
+
         if (flywheelOn) {
             robot.startFlywheel();
         } else {
@@ -148,7 +166,7 @@ public class BioBuzzTeleOp extends OpMode {
             gamepad2.rumble(300);
             flywheelReadyAlerted = true;
         } else if (!flywheelOn || robot.getFlywheelVelocity()
-                < BioBuzzHardware.FLYWHEEL_READY_VELOCITY - REARM_DROP) {
+                < robot.getFlywheelTarget() - 50 - REARM_DROP) {
             flywheelReadyAlerted = false;
         }
         if (autoAim && vision.isLinedUp() && !linedUpAlerted) {
@@ -159,8 +177,9 @@ public class BioBuzzTeleOp extends OpMode {
         }
         boolean shootRequested = gamepad2.right_trigger > 0.5;
         boolean intakeAndFeed = shootRequested && flywheelReady;
-        boolean reverseAll = gamepad2.y;
-        boolean reverseIntake = gamepad2.a;
+        // While SHARE is held, triangle and cross are used for the shot map instead.
+        boolean reverseAll = gamepad2.y && !gamepad2.back;
+        boolean reverseIntake = gamepad2.a && !gamepad2.back;
         boolean feedRequested = gamepad1.x;   // square on a PlayStation controller
         if (reverseAll) {
             robot.setFeeder(-1);
@@ -190,11 +209,13 @@ public class BioBuzzTeleOp extends OpMode {
         if (tuning) {
             boolean changed = false;
             if (gamepad2.dpad_up && !lastTuneUp) {
-                BioBuzzTuning.setFlywheel(BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY + BioBuzzTuning.FLYWHEEL_STEP);
+                BioBuzzTuning.setFlywheel(robot.getFlywheelTarget() + BioBuzzTuning.FLYWHEEL_STEP);
+                manualSpeed = true;
                 changed = true;
             }
             if (gamepad2.dpad_down && !lastTuneDown) {
-                BioBuzzTuning.setFlywheel(BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY - BioBuzzTuning.FLYWHEEL_STEP);
+                BioBuzzTuning.setFlywheel(robot.getFlywheelTarget() - BioBuzzTuning.FLYWHEEL_STEP);
+                manualSpeed = true;
                 changed = true;
             }
             if (gamepad2.dpad_right && !lastTuneRight) {
@@ -205,6 +226,21 @@ public class BioBuzzTeleOp extends OpMode {
                 BioBuzzTuning.setDistance(BioBuzzVision.SHOOTING_DISTANCE - BioBuzzTuning.DISTANCE_STEP);
                 changed = true;
             }
+            // Shot map: CROSS records this distance + speed, TRIANGLE clears the map.
+            if (gamepad2.a && !lastTuneCross && tagVisible) {
+                BioBuzzShotMap.addPoint(vision.targetFlatDistance(), BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY);
+                manualSpeed = false;
+                lastMapSpeed = -1;
+                gamepad2.rumbleBlips(1);
+                changed = true;
+            }
+            if (gamepad2.y && !lastTuneTriangle) {
+                BioBuzzShotMap.clear();
+                manualSpeed = false;
+                lastMapSpeed = -1;
+                gamepad2.rumbleBlips(3);
+                changed = true;
+            }
             if (changed) {
                 BioBuzzTuning.save();
             }
@@ -213,6 +249,8 @@ public class BioBuzzTeleOp extends OpMode {
         lastTuneDown = gamepad2.dpad_down;
         lastTuneLeft = gamepad2.dpad_left;
         lastTuneRight = gamepad2.dpad_right;
+        lastTuneCross = gamepad2.a;
+        lastTuneTriangle = gamepad2.y;
 
         if (gamepad1.dpad_up || (gamepad2.dpad_up && !tuning)) {
             robot.setIntakeServoUp();
@@ -239,9 +277,12 @@ public class BioBuzzTeleOp extends OpMode {
         telemetry.addData(tuning ? ">> TUNING" : "Tuning", "flywheel %.0f ticks/s, shoot at %.0f in%s",
                 BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY, BioBuzzVision.SHOOTING_DISTANCE,
                 tuning ? "  (dpad up/down = speed, left/right = distance)" : "  (hold G2 SHARE to tune)");
+        telemetry.addData("Shot map", "%d points, %s%s", BioBuzzShotMap.size(),
+                !BioBuzzShotMap.isOn() ? "OFF (needs 2+)" : (manualSpeed ? "paused (manual speed)" : "ON"),
+                tuning ? "  (SHARE+CROSS = record, SHARE+TRIANGLE = clear)" : "");
         telemetry.addData("Flywheel", "%s  %.0f / %.0f ticks/s",
                 flywheelOn ? (robot.isFlywheelReady() ? "READY" : "spinning up") : "off",
-                robot.getFlywheelVelocity(), BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY);
+                robot.getFlywheelVelocity(), robot.getFlywheelTarget());
         if ((feedRequested || shootRequested) && !flywheelReady) {
             telemetry.addLine("Feeder waiting: turn on the flywheel (L2 on gamepad 2) and let it reach speed");
         }
