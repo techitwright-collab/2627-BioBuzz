@@ -47,18 +47,18 @@ public class BioBuzzVision {
     public static boolean CAMERA_FACES_BACKWARD = true;
 
     /** How hard the robot corrects each error. Raise to react faster, lower if it wobbles. */
-    public static double SPEED_GAIN = 0.02;   // per inch of distance error
-    public static double TURN_GAIN = 0.01;    // per degree of bearing to the opening
+    public static double SPEED_GAIN = 0.03;   // per inch of distance error
+    public static double TURN_GAIN = 0.015;   // per degree of bearing to the opening
 
     /** Speed limits while auto-aiming. */
-    public static double MAX_AUTO_SPEED = 0.3;
-    public static double MAX_AUTO_TURN = 0.25;
+    public static double MAX_AUTO_SPEED = 0.5;
+    public static double MAX_AUTO_TURN = 0.4;
 
     /**
      * Biggest change in drive or turn power allowed per loop. Keeps auto-aim
      * from jerking when it starts, stops or changes direction.
      */
-    public static double MAX_POWER_STEP = 0.03;
+    public static double MAX_POWER_STEP = 0.05;
 
     /**
      * If the camera loses the tags for less than this many seconds, keep using
