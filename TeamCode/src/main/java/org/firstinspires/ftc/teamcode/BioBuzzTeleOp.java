@@ -12,17 +12,23 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   R2 (hold)         precision mode: smaller, slower movements for lining up
  *   Cross/A (hold)    auto-aim: face the HIVE CELL opening and drive to shooting distance
  *                     using the webcam and the cell's AprilTag cluster
+ *   Back / Share      switch between field-relative and robot-relative drive
+ *   Start / Options   reset heading (point the robot away from you first)
  *
  * Rumble alerts
  *   Gamepad 2 buzzes once when the flywheel reaches shooting speed
  *     (again after it recovers from a shot slowing it down).
  *   Gamepad 1 gives two quick buzzes when auto-aim is LINED UP.
  *
+ * Field tuning (no laptop needed; values are saved on the robot)
+ *   Hold gamepad 2 SHARE/BACK, then:
+ *     Dpad up / down     flywheel speed +25 / -25 ticks/s
+ *     Dpad right / left  shooting distance +1 / -1 inch
+ *   (The intake servo ignores the dpad while SHARE is held.)
+ *
  * Before Start (during Init)
  *   Dpad left         aim at BLUE alliance cells
  *   Dpad right        aim at RED alliance cells
- *   Back / Share      switch between field-relative and robot-relative drive
- *   Start / Options   reset heading (point the robot away from you first)
  *
  * Flywheel
  *   Gamepad 2 L2      spin the flywheel up
@@ -59,6 +65,7 @@ public class BioBuzzTeleOp extends OpMode {
     boolean flywheelOn = false;
 
     /** Rumble alerts: each fires once, then re-arms (see loop). */
+    boolean lastTuneUp, lastTuneDown, lastTuneLeft, lastTuneRight;
     boolean flywheelReadyAlerted = false;
     boolean linedUpAlerted = false;
     /** Flywheel must drop this far below "ready" (e.g. after a shot) before it buzzes again. */
@@ -67,6 +74,7 @@ public class BioBuzzTeleOp extends OpMode {
     @Override
     public void init() {
         robot = new BioBuzzHardware(hardwareMap);
+        BioBuzzTuning.load();
         vision = new BioBuzzVision(hardwareMap);
     }
 
@@ -176,9 +184,38 @@ public class BioBuzzTeleOp extends OpMode {
             robot.setIntake(0);
         }
 
-        if (gamepad1.dpad_up || gamepad2.dpad_up) {
+        // ---------------- Field tuning (hold gamepad 2 SHARE/BACK) ----------------
+        boolean tuning = gamepad2.back;
+        if (tuning) {
+            boolean changed = false;
+            if (gamepad2.dpad_up && !lastTuneUp) {
+                BioBuzzTuning.setFlywheel(BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY + BioBuzzTuning.FLYWHEEL_STEP);
+                changed = true;
+            }
+            if (gamepad2.dpad_down && !lastTuneDown) {
+                BioBuzzTuning.setFlywheel(BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY - BioBuzzTuning.FLYWHEEL_STEP);
+                changed = true;
+            }
+            if (gamepad2.dpad_right && !lastTuneRight) {
+                BioBuzzTuning.setDistance(BioBuzzVision.SHOOTING_DISTANCE + BioBuzzTuning.DISTANCE_STEP);
+                changed = true;
+            }
+            if (gamepad2.dpad_left && !lastTuneLeft) {
+                BioBuzzTuning.setDistance(BioBuzzVision.SHOOTING_DISTANCE - BioBuzzTuning.DISTANCE_STEP);
+                changed = true;
+            }
+            if (changed) {
+                BioBuzzTuning.save();
+            }
+        }
+        lastTuneUp = gamepad2.dpad_up;
+        lastTuneDown = gamepad2.dpad_down;
+        lastTuneLeft = gamepad2.dpad_left;
+        lastTuneRight = gamepad2.dpad_right;
+
+        if (gamepad1.dpad_up || (gamepad2.dpad_up && !tuning)) {
             robot.setIntakeServoUp();
-        } else if (gamepad1.dpad_down || gamepad2.dpad_down) {
+        } else if (gamepad1.dpad_down || (gamepad2.dpad_down && !tuning)) {
             robot.setIntakeServoDown();
         }
 
@@ -198,6 +235,9 @@ public class BioBuzzTeleOp extends OpMode {
                     vision.alliance, autoAim ? ", robot stopped" : "");
         }
         telemetry.addData("Heading (deg)", "%.1f", robot.getHeadingDegrees());
+        telemetry.addData(tuning ? ">> TUNING" : "Tuning", "flywheel %.0f ticks/s, shoot at %.0f in%s",
+                BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY, BioBuzzVision.SHOOTING_DISTANCE,
+                tuning ? "  (dpad up/down = speed, left/right = distance)" : "  (hold G2 SHARE to tune)");
         telemetry.addData("Flywheel", "%s  %.0f / %.0f ticks/s",
                 flywheelOn ? (robot.isFlywheelReady() ? "READY" : "spinning up") : "off",
                 robot.getFlywheelVelocity(), BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY);
