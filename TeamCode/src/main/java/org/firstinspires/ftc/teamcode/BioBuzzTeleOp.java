@@ -24,7 +24,8 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Hold gamepad 2 SHARE/BACK, then:
  *     Dpad up / down     flywheel speed +25 / -25 ticks/s
  *     Dpad right / left  shooting distance +1 / -1 inch
- *   (The intake servo ignores the dpad while SHARE is held.)
+ *     R1 / L1            aim offset: shots go 1 deg more RIGHT / LEFT
+ *   (The intake servo, R1 intake and L1 flywheel stop ignore these while SHARE is held.)
  *
  * Before Start (during Init)
  *   Dpad left         aim at BLUE alliance cells
@@ -65,7 +66,7 @@ public class BioBuzzTeleOp extends OpMode {
     boolean flywheelOn = false;
 
     /** Rumble alerts: each fires once, then re-arms (see loop). */
-    boolean lastTuneUp, lastTuneDown, lastTuneLeft, lastTuneRight;
+    boolean lastTuneUp, lastTuneDown, lastTuneLeft, lastTuneRight, lastTuneR1, lastTuneL1;
     boolean flywheelReadyAlerted = false;
     boolean linedUpAlerted = false;
     /** Flywheel must drop this far below "ready" (e.g. after a shot) before it buzzes again. */
@@ -129,7 +130,7 @@ public class BioBuzzTeleOp extends OpMode {
         // ---------------- Flywheel ----------------
         if (gamepad2.left_trigger > 0.5 || gamepad1.y) {
             flywheelOn = true;
-        } else if (gamepad2.left_bumper || gamepad1.b) {
+        } else if ((gamepad2.left_bumper && !gamepad2.back) || gamepad1.b) {
             flywheelOn = false;
         }
 
@@ -176,7 +177,7 @@ public class BioBuzzTeleOp extends OpMode {
         // ---------------- Intake ----------------
         if (reverseAll || reverseIntake) {
             robot.setIntake(-1);
-        } else if (intakeAndFeed || gamepad1.right_bumper || gamepad2.right_bumper) {
+        } else if (intakeAndFeed || gamepad1.right_bumper || (gamepad2.right_bumper && !gamepad2.back)) {
             robot.setIntake(1);
         } else if (gamepad1.left_bumper) {
             robot.setIntake(-1);
@@ -204,6 +205,14 @@ public class BioBuzzTeleOp extends OpMode {
                 BioBuzzTuning.setDistance(BioBuzzVision.SHOOTING_DISTANCE - BioBuzzTuning.DISTANCE_STEP);
                 changed = true;
             }
+            if (gamepad2.right_bumper && !lastTuneR1) {
+                BioBuzzTuning.setAimOffset(BioBuzzVision.AIM_OFFSET_DEG + BioBuzzTuning.AIM_STEP);
+                changed = true;
+            }
+            if (gamepad2.left_bumper && !lastTuneL1) {
+                BioBuzzTuning.setAimOffset(BioBuzzVision.AIM_OFFSET_DEG - BioBuzzTuning.AIM_STEP);
+                changed = true;
+            }
             if (changed) {
                 BioBuzzTuning.save();
             }
@@ -212,6 +221,8 @@ public class BioBuzzTeleOp extends OpMode {
         lastTuneDown = gamepad2.dpad_down;
         lastTuneLeft = gamepad2.dpad_left;
         lastTuneRight = gamepad2.dpad_right;
+        lastTuneR1 = gamepad2.right_bumper;
+        lastTuneL1 = gamepad2.left_bumper;
 
         if (gamepad1.dpad_up || (gamepad2.dpad_up && !tuning)) {
             robot.setIntakeServoUp();
@@ -235,9 +246,10 @@ public class BioBuzzTeleOp extends OpMode {
                     vision.alliance, autoAim ? ", robot stopped" : "");
         }
         telemetry.addData("Heading (deg)", "%.1f", robot.getHeadingDegrees());
-        telemetry.addData(tuning ? ">> TUNING" : "Tuning", "flywheel %.0f ticks/s, shoot at %.0f in%s",
+        telemetry.addData(tuning ? ">> TUNING" : "Tuning", "flywheel %.0f ticks/s, shoot at %.0f in, aim %+.0f deg%s",
                 BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY, BioBuzzVision.SHOOTING_DISTANCE,
-                tuning ? "  (dpad up/down = speed, left/right = distance)" : "  (hold G2 SHARE to tune)");
+                BioBuzzVision.AIM_OFFSET_DEG,
+                tuning ? "  (dpad up/down = speed, left/right = distance, R1/L1 = aim right/left)" : "  (hold G2 SHARE to tune)");
         telemetry.addData("Flywheel", "%s  %.0f / %.0f ticks/s",
                 flywheelOn ? (robot.isFlywheelReady() ? "READY" : "spinning up") : "off",
                 robot.getFlywheelVelocity(), BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY);

@@ -70,6 +70,17 @@ public class BioBuzzVision {
     public static double DISTANCE_TOLERANCE = 2.0;  // inches
     public static double ANGLE_TOLERANCE = 3.0;     // degrees
 
+    /**
+     * Aim offset in degrees. Positive = shots go more to the RIGHT (as seen from
+     * behind the shooter), negative = more LEFT. Tune with G2 SHARE + bumpers.
+     */
+    public static double AIM_OFFSET_DEG = 0.0;
+
+    /** Bearing error after the aim offset (positive = opening is to the left). */
+    public double aimError() {
+        return target.ftcPose.bearing - AIM_OFFSET_DEG;
+    }
+
     // ---------------- Vision ----------------
 
     private final AprilTagProcessor aprilTag;
@@ -165,7 +176,7 @@ public class BioBuzzVision {
     public boolean isLinedUp() {
         return target != null
                 && Math.abs(distanceError()) < DISTANCE_TOLERANCE
-                && Math.abs(target.ftcPose.bearing) < ANGLE_TOLERANCE;
+                && Math.abs(aimError()) < ANGLE_TOLERANCE;
     }
 
     /**
@@ -194,7 +205,7 @@ public class BioBuzzVision {
             if (CAMERA_FACES_BACKWARD) {
                 wantForward = -wantForward;
             }
-            wantTurn = Range.clip(-target.ftcPose.bearing * TURN_GAIN, -MAX_AUTO_TURN, MAX_AUTO_TURN);
+            wantTurn = Range.clip(-aimError() * TURN_GAIN, -MAX_AUTO_TURN, MAX_AUTO_TURN);
             aimStatus = String.format("%s %s%s",
                     distanceError() > 0 ? "closing in" : "backing off",
                     wantTurn > 0 ? "turning right" : "turning left",

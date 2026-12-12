@@ -13,6 +13,7 @@ import java.io.File;
  * Saved values:
  *   flywheel  - BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY (ticks/s)
  *   distance  - BioBuzzVision.SHOOTING_DISTANCE (inches)
+ *   aim       - BioBuzzVision.AIM_OFFSET_DEG (degrees, + = shots go right)
  *
  * The file lives at FIRST/settings/biobuzz_tuning.txt on the Control Hub.
  * Delete it to go back to the defaults in the code.
@@ -26,6 +27,8 @@ public class BioBuzzTuning {
 
     public static final double FLYWHEEL_STEP = 25;    // ticks/s per press
     public static final double DISTANCE_STEP = 1;     // inches per press
+    public static final double AIM_STEP = 1;          // degrees per press
+    public static final double AIM_MAX = 15;
 
     public static final double FLYWHEEL_MIN = 300, FLYWHEEL_MAX = 2500;
     public static final double DISTANCE_MIN = 10, DISTANCE_MAX = 120;
@@ -51,6 +54,8 @@ public class BioBuzzTuning {
                     setFlywheel(value);
                 } else if (parts[0].trim().equals("distance")) {
                     setDistance(value);
+                } else if (parts[0].trim().equals("aim")) {
+                    setAimOffset(value);
                 }
             }
         } catch (Exception e) {
@@ -61,8 +66,9 @@ public class BioBuzzTuning {
     /** Saves the current values to the Control Hub. */
     public static void save() {
         try {
-            ReadWriteFile.writeFile(file(), String.format("flywheel=%.0f\ndistance=%.1f\n",
-                    BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY, BioBuzzVision.SHOOTING_DISTANCE));
+            ReadWriteFile.writeFile(file(), String.format("flywheel=%.0f\ndistance=%.1f\naim=%.1f\n",
+                    BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY, BioBuzzVision.SHOOTING_DISTANCE,
+                    BioBuzzVision.AIM_OFFSET_DEG));
         } catch (Exception e) {
             // Ignore: the new values still apply until the robot restarts.
         }
@@ -76,5 +82,9 @@ public class BioBuzzTuning {
 
     public static void setDistance(double inches) {
         BioBuzzVision.SHOOTING_DISTANCE = Math.max(DISTANCE_MIN, Math.min(DISTANCE_MAX, inches));
+    }
+
+    public static void setAimOffset(double degrees) {
+        BioBuzzVision.AIM_OFFSET_DEG = Math.max(-AIM_MAX, Math.min(AIM_MAX, degrees));
     }
 }
