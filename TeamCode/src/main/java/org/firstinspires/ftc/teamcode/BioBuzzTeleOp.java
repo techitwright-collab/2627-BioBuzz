@@ -1,0 +1,191 @@
+package org.firstinspires.ftc.teamcode;
+
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+
+/**
+ * BioBuzz driver-controlled OpMode: mecanum drive plus flywheel launcher and intake.
+ *
+ * Driving (gamepad 1)
+ *   Left stick        up = forward, down = backward, left/right = strafe
+ *   Right stick X     rotate left/right
+ *   R2 (hold)         precision mode: smaller, slower movements for lining up
+ *   X (hold)          auto-aim: face the HIVE CELL opening and drive to shooting distance
+ *                     using the webcam and the cell's AprilTag cluster
+ *
+ * Before Start (during Init)
+ *   Dpad left         aim at BLUE alliance cells
+ *   Dpad right        aim at RED alliance cells
+ *   Back / Share      switch between field-relative and robot-relative drive
+ *   Start / Options   reset heading (point the robot away from you first)
+ *
+ * Flywheel
+ *   Gamepad 2 L2      spin the flywheel up
+ *   Gamepad 2 L1      stop the flywheel
+ *   Gamepad 1 Y / B   flywheel on / off (backup for a one-driver practice)
+ *
+ * Intake and feeder (gamepad 2)
+ *   R1 (hold)         spin the intake motor
+ *   R2 (hold)         spin the intake motor AND the crServo feeder together,
+ *                     but only once the flywheel is on and up to speed
+ *   Triangle/Y (hold) reverse the intake motor AND the crServo (clear a jam)
+ *   Cross/A (hold)    reverse just the intake motor
+ *
+ * Other mechanisms (gamepad 1 OR gamepad 2 unless noted)
+ *   A (hold, gamepad 1 only) feed into the flywheel (only once the flywheel is up to speed)
+ *   X (hold, gamepad 2 only) back the feeder out
+ *   Right bumper      intake in (hold)
+ *   Left bumper       intake out (hold, gamepad 1 only; L1 on gamepad 2 stops the flywheel)
+ *   Dpad up / down    intake servo up / down
+ */
+@TeleOp(name = "BioBuzz TeleOp", group = "BioBuzz")
+public class BioBuzzTeleOp extends OpMode {
+
+    /** Top drive speed normally and in precision mode (R2). */
+    static final double DRIVE_SPEED = 1.0;
+    static final double PRECISION_SPEED = 0.3;
+    /** Ignore tiny stick movements so the robot doesn't creep. */
+    static final double DEADZONE = 0.05;
+
+    BioBuzzHardware robot;
+    BioBuzzVision vision;
+    boolean fieldRelative = true;
+    boolean lastToggleButton = false;
+    boolean flywheelOn = false;
+
+    @Override
+    public void init() {
+        robot = new BioBuzzHardware(hardwareMap);
+        vision = new BioBuzzVision(hardwareMap);
+    }
+
+    @Override
+    public void init_loop() {
+        if (gamepad1.dpad_left || gamepad2.dpad_left) {
+            vision.alliance = BioBuzzVision.Alliance.BLUE;
+        } else if (gamepad1.dpad_right || gamepad2.dpad_right) {
+            vision.alliance = BioBuzzVision.Alliance.RED;
+        }
+        telemetry.addData("Alliance", "%s   (dpad left = BLUE, dpad right = RED)", vision.alliance);
+        telemetry.addLine("Face the robot away from the driver before pressing Start.");
+        telemetry.update();
+    }
+
+    @Override
+    public void start() {
+        robot.resetHeading();
+    }
+
+    @Override
+    public void loop() {
+        // ---------------- Drive ----------------
+        double forward = deadzone(-gamepad1.left_stick_y);
+        double strafe  = deadzone(gamepad1.left_stick_x);
+        double turn    = deadzone(gamepad1.right_stick_x);
+        boolean precision = gamepad1.right_trigger > 0.5;
+        double speed   = precision ? PRECISION_SPEED : DRIVE_SPEED;
+
+        boolean toggleButton = gamepad1.back;
+        if (toggleButton && !lastToggleButton) {
+            fieldRelative = !fieldRelative;
+        }
+        lastToggleButton = toggleButton;
+
+        if (gamepad1.start) {
+            robot.resetHeading();
+        }
+
+        boolean tagVisible = vision.update();
+        boolean autoAim = gamepad1.x;
+
+        if (autoAim) {
+            // Lets go of the sticks: the camera drives. Stops if no tag is visible.
+            vision.driveToShootingPosition(robot);
+        } else if (fieldRelative) {
+            robot.driveFieldRelative(forward, strafe, turn, speed);
+        } else {
+            robot.driveRobotRelative(forward, strafe, turn, speed);
+        }
+
+        // ---------------- Flywheel ----------------
+        if (gamepad2.left_trigger > 0.5 || gamepad1.y) {
+            flywheelOn = true;
+        } else if (gamepad2.left_bumper || gamepad1.b) {
+            flywheelOn = false;
+        }
+
+        if (flywheelOn) {
+            robot.startFlywheel();
+        } else {
+            robot.stopFlywheel();
+        }
+
+        // ---------------- Feeder ----------------
+        boolean flywheelReady = flywheelOn && robot.isFlywheelReady();
+        boolean shootRequested = gamepad2.right_trigger > 0.5;
+        boolean intakeAndFeed = shootRequested && flywheelReady;
+        boolean reverseAll = gamepad2.y;
+        boolean reverseIntake = gamepad2.a;
+        boolean feedRequested = gamepad1.a;
+        if (reverseAll) {
+            robot.setFeeder(-1);
+        } else if (intakeAndFeed) {
+            robot.setFeeder(1);
+        } else if (feedRequested && flywheelReady) {
+            robot.setFeeder(1);
+        } else if (gamepad2.x) {
+            robot.setFeeder(-1);
+        } else {
+            robot.setFeeder(0);
+        }
+
+        // ---------------- Intake ----------------
+        if (reverseAll || reverseIntake) {
+            robot.setIntake(-1);
+        } else if (intakeAndFeed || gamepad1.right_bumper || gamepad2.right_bumper) {
+            robot.setIntake(1);
+        } else if (gamepad1.left_bumper) {
+            robot.setIntake(-1);
+        } else {
+            robot.setIntake(0);
+        }
+
+        if (gamepad1.dpad_up || gamepad2.dpad_up) {
+            robot.setIntakeServoUp();
+        } else if (gamepad1.dpad_down || gamepad2.dpad_down) {
+            robot.setIntakeServoDown();
+        }
+
+        // ---------------- Telemetry ----------------
+        telemetry.addData("Drive mode", "%s%s",
+                autoAim ? "AUTO-AIM" : (fieldRelative ? "FIELD relative" : "ROBOT relative"),
+                precision && !autoAim ? " (precision)" : "");
+        if (tagVisible) {
+            telemetry.addData("Hive cell", "%s  %.1f in  bearing %.1f deg  %s",
+                    vision.target.metadata.name, vision.targetFlatDistance(),
+                    vision.target.ftcPose.bearing, vision.isLinedUp() ? "LINED UP" : "");
+        } else {
+            telemetry.addData("Hive cell", "%s alliance: none scorable in view%s",
+                    vision.alliance, autoAim ? ", robot stopped" : "");
+        }
+        telemetry.addData("Heading (deg)", "%.1f", robot.getHeadingDegrees());
+        telemetry.addData("Flywheel", "%s  %.0f / %.0f ticks/s",
+                flywheelOn ? (robot.isFlywheelReady() ? "READY" : "spinning up") : "off",
+                robot.getFlywheelVelocity(), BioBuzzHardware.FLYWHEEL_TARGET_VELOCITY);
+        if ((feedRequested || shootRequested) && !flywheelReady) {
+            telemetry.addLine("Feeder waiting: turn on the flywheel (L2 on gamepad 2) and let it reach speed");
+        }
+        telemetry.addData("Launch distance (in)", "%.1f", robot.getLaunchDistanceInches());
+        telemetry.update();
+    }
+
+    @Override
+    public void stop() {
+        robot.stopAll();
+        vision.close();
+    }
+
+    private static double deadzone(double value) {
+        return Math.abs(value) < DEADZONE ? 0 : value;
+    }
+}
