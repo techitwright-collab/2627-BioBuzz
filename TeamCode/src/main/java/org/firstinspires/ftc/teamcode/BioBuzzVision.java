@@ -5,56 +5,66 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.vision.VisionPortal;
+import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
-import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 
 import java.util.List;
 
 /**
- * Webcam AprilTag tracking for lining up a shot.
+ * Webcam AprilTag tracking for lining up a shot at a BIOBUZZ HIVE CELL.
  *
- * Uses the "launchCam" webcam from the robot configuration. The robot lines up
- * square to the goal's AprilTag, pointed straight at it, at SHOOTING_DISTANCE.
+ * BIOBUZZ has no single AprilTags, only four AprilTag Clusters, one under each
+ * HIVE CELL: "RED SCORING", "RED AUDIENCE", "BLUE AUDIENCE" and "BLUE SCORING".
+ * A cluster's pose points at the center of the cell's opening, so aiming at the
+ * cluster aims at the opening. See:
+ * https://ftc-docs.firstinspires.org/en/latest/tech_tips/tech-tips/tech-tip-apriltag-clusters/tech-tip-apriltag-clusters.html
+ *
+ * Which cluster we aim at:
+ *   1. Its name starts with our alliance color (RED or BLUE).
+ *   2. It is right side up (|roll| < 90 degrees). Upside-down cells can't be scored.
+ *   3. If more than one qualifies, the closest one.
  */
 public class BioBuzzVision {
+
+    public enum Alliance { RED, BLUE, ANY }
 
     // ---------------- Tuning values ----------------
 
     /**
-     * AprilTag IDs on the goals. Leave empty to aim at ANY tag the SDK knows.
-     * Fill these in with this season's goal tag IDs from the game manual,
-     * for example {20, 24}, so the robot never aims at a non-goal tag.
+     * How far (inches, measured flat along the floor from the camera) the robot
+     * should be from the cell opening when it shoots. Tune this on the field.
      */
-    public static int[] GOAL_TAG_IDS = {};
-
-    /** How far from the tag (inches, camera to tag) the robot should shoot from. */
     public static double SHOOTING_DISTANCE = 40.0;
 
-    /** How hard the robot corrects each kind of error. Raise to react faster, lower if it wobbles. */
-    public static double SPEED_GAIN = 0.02;    // per inch of range error
-    public static double STRAFE_GAIN = 0.015;  // per degree of tag yaw
-    public static double TURN_GAIN = 0.01;     // per degree of bearing
+    /** How hard the robot corrects each error. Raise to react faster, lower if it wobbles. */
+    public static double SPEED_GAIN = 0.02;   // per inch of distance error
+    public static double TURN_GAIN = 0.01;    // per degree of bearing to the opening
 
     /** Speed limits while auto-aiming. */
     public static double MAX_AUTO_SPEED = 0.5;
-    public static double MAX_AUTO_STRAFE = 0.5;
     public static double MAX_AUTO_TURN = 0.3;
 
     /** Close enough to call the robot "lined up". */
-    public static double RANGE_TOLERANCE = 2.0;    // inches
-    public static double ANGLE_TOLERANCE = 3.0;    // degrees
+    public static double DISTANCE_TOLERANCE = 2.0;  // inches
+    public static double ANGLE_TOLERANCE = 3.0;     // degrees
 
     // ---------------- Vision ----------------
 
     private final AprilTagProcessor aprilTag;
     private final VisionPortal visionPortal;
 
-    /** The tag being tracked this loop, or null if none is visible. */
-    public AprilTagSingleDetection target = null;
+    /** Which alliance's cells to aim at. Set from the TeleOp before Start. */
+    public Alliance alliance = Alliance.ANY;
+
+    /** The cluster being tracked this loop, or null if none qualifies. */
+    public AprilTagClusterDetection target = null;
 
     public BioBuzzVision(HardwareMap hardwareMap) {
-        aprilTag = new AprilTagProcessor.Builder().build();
+        aprilTag = new AprilTagProcessor.Builder()
+                .setTagLibrary(AprilTagGameDatabase.getBioBuzzTagLibrary())
+                .build();
         // Decimation 2 is a good mix of range and frame rate. Use 3 for faster but shorter range.
         aprilTag.setDecimation(2);
         visionPortal = new VisionPortal.Builder()
@@ -63,66 +73,76 @@ public class BioBuzzVision {
                 .build();
     }
 
-    /** Looks for a goal tag. Call once per loop. Returns true if one is visible. */
+    /** Looks for a scorable cell. Call once per loop. Returns true if one is visible. */
     public boolean update() {
         target = null;
         List<AprilTagDetection> detections = aprilTag.getDetections();
         for (AprilTagDetection detection : detections) {
-            if (!(detection instanceof AprilTagSingleDetection)) {
+            if (!(detection instanceof AprilTagClusterDetection)) {
                 continue;
             }
-            AprilTagSingleDetection tag = (AprilTagSingleDetection) detection;
-            if (tag.metadata == null || !isGoalTag(tag.id)) {
+            AprilTagClusterDetection cluster = (AprilTagClusterDetection) detection;
+            if (!isOurAlliance(cluster) || !isRightSideUp(cluster)) {
                 continue;
             }
-            // Pick the closest goal tag if more than one is visible.
-            if (target == null || tag.ftcPose.range < target.ftcPose.range) {
-                target = tag;
+            if (target == null || flatDistance(cluster) < flatDistance(target)) {
+                target = cluster;
             }
         }
         return target != null;
     }
 
-    private static boolean isGoalTag(int id) {
-        if (GOAL_TAG_IDS.length == 0) {
-            return true;
+    private boolean isOurAlliance(AprilTagClusterDetection cluster) {
+        String name = cluster.metadata.name.toUpperCase();
+        switch (alliance) {
+            case RED:  return name.startsWith("R");
+            case BLUE: return name.startsWith("B");
+            default:   return true;
         }
-        for (int goalId : GOAL_TAG_IDS) {
-            if (goalId == id) {
-                return true;
-            }
-        }
-        return false;
     }
 
-    /** Range error in inches (positive means too far away). */
-    public double rangeError() {
-        return target.ftcPose.range - SHOOTING_DISTANCE;
+    private static boolean isRightSideUp(AprilTagClusterDetection cluster) {
+        return Math.abs(cluster.ftcPose.roll) < 90;
+    }
+
+    /**
+     * Distance to the opening along the floor, ignoring height. The cells are
+     * overhead, so the straight-line range would include the height too.
+     */
+    private static double flatDistance(AprilTagClusterDetection cluster) {
+        return Math.hypot(cluster.ftcPose.x, cluster.ftcPose.y);
+    }
+
+    /** Distance error in inches (positive means too far away). */
+    public double distanceError() {
+        return flatDistance(target) - SHOOTING_DISTANCE;
+    }
+
+    public double targetFlatDistance() {
+        return flatDistance(target);
     }
 
     public boolean isLinedUp() {
         return target != null
-                && Math.abs(rangeError()) < RANGE_TOLERANCE
-                && Math.abs(target.ftcPose.bearing) < ANGLE_TOLERANCE
-                && Math.abs(target.ftcPose.yaw) < ANGLE_TOLERANCE;
+                && Math.abs(distanceError()) < DISTANCE_TOLERANCE
+                && Math.abs(target.ftcPose.bearing) < ANGLE_TOLERANCE;
     }
 
     /**
-     * Drives one step toward the shooting position. Call every loop while the
-     * driver holds the aim button. Does nothing if no tag is visible.
+     * Drives one step toward the shooting position: turns to face the opening
+     * and moves to SHOOTING_DISTANCE. Call every loop while the driver holds the
+     * aim button. Stops the drive if no cell is visible.
      */
     public void driveToShootingPosition(BioBuzzHardware robot) {
         if (target == null) {
             robot.stopDrive();
             return;
         }
-        // Robot-relative: forward +, strafe right +, turn clockwise +.
-        // A positive bearing means the tag is to the left, so turn counter-clockwise.
-        // A positive yaw means the robot is off to the tag's left side, so strafe right.
-        double forward = Range.clip(rangeError() * SPEED_GAIN, -MAX_AUTO_SPEED, MAX_AUTO_SPEED);
-        double strafe = Range.clip(target.ftcPose.yaw * STRAFE_GAIN, -MAX_AUTO_STRAFE, MAX_AUTO_STRAFE);
+        // Robot-relative: forward +, turn clockwise +.
+        // A positive bearing means the opening is to the left, so turn counter-clockwise.
+        double forward = Range.clip(distanceError() * SPEED_GAIN, -MAX_AUTO_SPEED, MAX_AUTO_SPEED);
         double turn = Range.clip(-target.ftcPose.bearing * TURN_GAIN, -MAX_AUTO_TURN, MAX_AUTO_TURN);
-        robot.driveRobotRelative(forward, strafe, turn, 1.0);
+        robot.driveRobotRelative(forward, 0, turn, 1.0);
     }
 
     public void close() {

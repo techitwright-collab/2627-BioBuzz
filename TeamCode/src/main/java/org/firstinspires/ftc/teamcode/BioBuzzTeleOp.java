@@ -10,7 +10,12 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Left stick        up = forward, down = backward, left/right = strafe
  *   Right stick X     rotate left/right
  *   R2 (hold)         precision mode: smaller, slower movements for lining up
- *   X (hold)          auto-aim: drive to the shooting spot using the webcam and AprilTags
+ *   X (hold)          auto-aim: face the HIVE CELL opening and drive to shooting distance
+ *                     using the webcam and the cell's AprilTag cluster
+ *
+ * Before Start (during Init)
+ *   Dpad left         aim at BLUE alliance cells
+ *   Dpad right        aim at RED alliance cells
  *   Back / Share      switch between field-relative and robot-relative drive
  *   Start / Options   reset heading (point the robot away from you first)
  *
@@ -52,7 +57,17 @@ public class BioBuzzTeleOp extends OpMode {
     public void init() {
         robot = new BioBuzzHardware(hardwareMap);
         vision = new BioBuzzVision(hardwareMap);
-        telemetry.addLine("BioBuzz ready. Face the robot away from the driver before pressing Start.");
+    }
+
+    @Override
+    public void init_loop() {
+        if (gamepad1.dpad_left || gamepad2.dpad_left) {
+            vision.alliance = BioBuzzVision.Alliance.BLUE;
+        } else if (gamepad1.dpad_right || gamepad2.dpad_right) {
+            vision.alliance = BioBuzzVision.Alliance.RED;
+        }
+        telemetry.addData("Alliance", "%s   (dpad left = BLUE, dpad right = RED)", vision.alliance);
+        telemetry.addLine("Face the robot away from the driver before pressing Start.");
         telemetry.update();
     }
 
@@ -146,11 +161,12 @@ public class BioBuzzTeleOp extends OpMode {
                 autoAim ? "AUTO-AIM" : (fieldRelative ? "FIELD relative" : "ROBOT relative"),
                 precision && !autoAim ? " (precision)" : "");
         if (tagVisible) {
-            telemetry.addData("Goal tag", "ID %d  range %.1f in  bearing %.1f deg  %s",
-                    vision.target.id, vision.target.ftcPose.range, vision.target.ftcPose.bearing,
-                    vision.isLinedUp() ? "LINED UP" : "");
+            telemetry.addData("Hive cell", "%s  %.1f in  bearing %.1f deg  %s",
+                    vision.target.metadata.name, vision.targetFlatDistance(),
+                    vision.target.ftcPose.bearing, vision.isLinedUp() ? "LINED UP" : "");
         } else {
-            telemetry.addData("Goal tag", autoAim ? "not visible, robot stopped" : "not visible");
+            telemetry.addData("Hive cell", "%s alliance: none scorable in view%s",
+                    vision.alliance, autoAim ? ", robot stopped" : "");
         }
         telemetry.addData("Heading (deg)", "%.1f", robot.getHeadingDegrees());
         telemetry.addData("Flywheel", "%s  %.0f / %.0f ticks/s",
