@@ -17,7 +17,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
  *   2. LEAVE: drives off the wall toward the camera/shooter side.
  *   3. SCAN: if it can't see our alliance's HIVE CELL, turns 45 degrees left, then
  *      sweeps right in small steps (stopping to look at each one) to 45 degrees right.
- *      If it still sees nothing, it turns back to straight ahead and shoots anyway.
+ *      If it still sees nothing, it turns back to straight ahead and does NOT shoot
+ *      (keeps the POLLEN for TeleOp). Set SHOOT_IF_NOT_FOUND = true to shoot anyway.
  *   4. AIM: uses the same auto-aim as TeleOp to face the cell at shooting distance.
  *   5. SHOOT: once the flywheel is up to speed, runs the intake + feeder to launch all 4 POLLEN.
  *   6. PARK: turns back square to the wall, drives back to where it started, then
@@ -61,6 +62,9 @@ public abstract class BioBuzzAuto extends LinearOpMode {
     public static double TURN_MIN_POWER = 0.12;
     public static double TURN_TOLERANCE_DEG = 2.0;
     public static double TURN_TIMEOUT_SECONDS = 1.5;
+
+    /** If the scan never finds our HIVE CELL: false = skip shooting and go park. */
+    public static boolean SHOOT_IF_NOT_FOUND = false;
 
     /** AIM: give up aiming after this long and shoot from wherever we are. */
     public static double AIM_TIMEOUT_SECONDS = 4.0;
@@ -150,14 +154,22 @@ public abstract class BioBuzzAuto extends LinearOpMode {
             heading -= SWEEP_STEP_DEG;
         }
         if (!found) {
-            // Never saw it: face straight ahead again and shoot from there.
+            // Never saw it: face straight ahead again.
             turnToHeading(0);
         }
         robot.stopDrive();
 
+        boolean shoot = found || SHOOT_IF_NOT_FOUND;
+        if (!shoot) {
+            // Don't waste the POLLEN shooting blind. Keep them for TeleOp.
+            robot.stopFlywheel();
+            status("HIVE not found: skipping shooting");
+            sleep(500);
+        }
+
         // 3. AIM: same as holding the aim button in TeleOp.
         stepTimer.reset();
-        while (opModeIsActive() && stepTimer.seconds() < AIM_TIMEOUT_SECONDS && !timeToPark()) {
+        while (shoot && opModeIsActive() && stepTimer.seconds() < AIM_TIMEOUT_SECONDS && !timeToPark()) {
             vision.update();
             if (vision.isLinedUp()) {
                 break;
@@ -170,16 +182,16 @@ public abstract class BioBuzzAuto extends LinearOpMode {
         robot.stopDrive();
 
         // 4. SHOOT: wait for the flywheel, then feed all the POLLEN.
-        status("Spinning up the flywheel");
+        if (shoot) status("Spinning up the flywheel");
         stepTimer.reset();
-        while (opModeIsActive() && !robot.isFlywheelReady()
+        while (shoot && opModeIsActive() && !robot.isFlywheelReady()
                 && stepTimer.seconds() < SPINUP_TIMEOUT_SECONDS && !timeToPark()) {
             idle();
         }
 
-        status("Shooting");
+        if (shoot) status("Shooting");
         stepTimer.reset();
-        while (opModeIsActive() && stepTimer.seconds() < FEED_SECONDS && !timeToPark()) {
+        while (shoot && opModeIsActive() && stepTimer.seconds() < FEED_SECONDS && !timeToPark()) {
             // Only push POLLEN in while the flywheel is at speed, so shots stay consistent.
             if (robot.isFlywheelReady()) {
                 robot.setIntake(1);
